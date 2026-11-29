@@ -1,0 +1,8 @@
+2026-11-22T14:37:31.971+0300    WARN    trader/handle.go:33     skip telegram message   {"text": "xxxx", "error": "telegram_v1: missing side"}
+2026/11/23 04:11:46 [TGBOT] [ERROR] error get updates, error response from telegram for method getUpdates, 502 Bad Gateway
+2026/11/23 04:11:46 [TGBOT] [ERROR] error get updates, error response from telegram for method getUpdates, 502 Bad Gateway
+2026/11/23 04:11:46 [TGBOT] [ERROR] error get updates, error response from telegram for method getUpdates, 502 Bad Gateway
+2026/11/23 04:11:47 [TGBOT] [ERROR] error get updates, error response from telegram for method getUpdates, 502 Bad Gateway
+2026/11/23 04:11:48 [TGBOT] [ERROR] error get updates, error response from telegram for method getUpdates, 502 Bad Gateway
+2026/11/23 04:11:49 [TGBOT] [ERROR] error get updates, error response from telegram for method getUpdates, 502 Bad Gateway
+2026/11/23 04:12:53 [TGBOT] [ERROR] error get updates, error do request for method getUpdates, Post "https://api.telegram.org/bot***/getUpdates": context deadline exceeded (Client.Timeout exceeded while awaiting headers)

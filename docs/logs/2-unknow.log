@@ -1,0 +1,94 @@
+PS C:\Users\donts\OneDrive\Документы\artyom\trading-bot> Python python/mt5_adapter/app.py 
+Traceback (most recent call last):
+  File "python/mt5_adapter/app.py", line 11, in <module>
+    from dotenv import load_dotenv
+ModuleNotFoundError: No module named 'dotenv'
+PS C:\Users\donts\OneDrive\Документы\artyom\trading-bot> pip install -r python\mt5_adapter\requirements.txt
+WARNING: pip is being invoked by an old script wrapper. This will fail in a future version of pip.
+Please see https://github.com/pypa/pip/issues/5599 for advice on fixing the underlying issue.     
+Defaulting to user installation because normal site-packages is not writeable
+Collecting MetaTrader5>=5.0.45 (from -r python\mt5_adapter\requirements.txt (line 1))
+PS C:\Users\donts\OneDrive\Документы\artyom\trading-bot> Python python/mt5_adapter/app.py
+2026-11-21 12:14:47,600 WARNING MetaTrader5.initialize() failed, running in dry-run
+2026-11-21 12:14:47,607 INFO mt5 adapter listening on http://127.0.0.1:8080 live=False
+2026-11-21 12:15:36,001 INFO dry-run buy XAUUSD volume=0.01 sl=4153.31 tp=4165.8 comment=tp1
+2026-11-21 12:15:36,001 INFO 127.0.0.1 - "POST /v1/orders HTTP/1.1" 200 -
+2026-11-21 12:15:36,004 INFO dry-run buy XAUUSD volume=0.01 sl=4153.31 tp=4169.96 comment=tp2
+2026-11-21 12:15:36,004 INFO 127.0.0.1 - "POST /v1/orders HTTP/1.1" 200 -
+2026-11-21 12:23:56,824 WARNING MetaTrader5.initialize() failed, running in dry-run
+2026-11-21 12:23:56,831 INFO mt5 adapter listening on http://127.0.0.1:8080 live=False
+PS C:\Users\donts\OneDrive\Документы\artyom\trading-bot> Python python/mt5_adapter/app.py
+2026-11-22 14:34:22,896 INFO mt5 account login=516766890 server=FxPro-MT5 mode=real (allowed: real)
+2026-11-22 14:34:22,903 INFO mt5 adapter listening on http://127.0.0.1:8080 live=True
+2026-11-23 12:14:30,310 INFO 127.0.0.1 - "POST /v1/orders HTTP/1.1" 502 -
+2026-11-23 12:14:30,312 INFO 127.0.0.1 - "POST /v1/orders HTTP/1.1" 502 -
+2026-11-23 12:14:30,315 INFO 127.0.0.1 - "POST /v1/orders HTTP/1.1" 502 -
+----------------------------------------
+Exception happened during processing of request from ('127.0.0.1', 58954)
+Traceback (most recent call last):
+  File "C:\Program Files\Python38\lib\socketserver.py", line 650, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Program Files\Python38\lib\socketserver.py", line 360, in finish_request        
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Program Files\Python38\lib\socketserver.py", line 720, in init
+    self.handle()
+  File "C:\Program Files\Python38\lib\http\server.py", line 427, in handle
+    self.handle_one_request()
+  File "C:\Program Files\Python38\lib\http\server.py", line 415, in handle_one_request
+    method()
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\handler.py", line 46, in do_POST
+    result = terminal.send_order(order.side, order.symbol, order.volume, order.sl, order.tp, order.comment)
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\terminal.py", line 107, in send_order
+    return self._send_live(side, symbol, volume, sl, tp, comment)
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\terminal.py", line 146, in _send_live
+    "type_filling": pick_filling_mode(mt5, info.filling_mode),
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\terminal.py", line 16, in pick_filling_mode
+    if symbol_filling_mode & mt5.SYMBOL_FILLING_IOC:
+AttributeError: module 'MetaTrader5' has no attribute 'SYMBOL_FILLING_IOC'
+----------------------------------------
+----------------------------------------
+Exception happened during processing of request from ('127.0.0.1', 58955)
+Traceback (most recent call last):
+  File "C:\Program Files\Python38\lib\socketserver.py", line 650, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Program Files\Python38\lib\socketserver.py", line 360, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+    File "C:\Program Files\Python38\lib\socketserver.py", line 720, in init
+    self.handle()
+  File "C:\Program Files\Python38\lib\http\server.py", line 427, in handle
+    self.handle_one_request()
+  File "C:\Program Files\Python38\lib\http\server.py", line 415, in handle_one_request
+    method()
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\handler.py", line 46, in do_POST
+    result = terminal.send_order(order.side, order.symbol, order.volume, order.sl, order.tp, order.comment)
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\terminal.py", line 107, in send_order
+    return self._send_live(side, symbol, volume, sl, tp, comment)
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\terminal.py", line 146, in _send_live
+    "type_filling": pick_filling_mode(mt5, info.filling_mode),
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\terminal.py", line 16, in pick_filling_mode
+    if symbol_filling_mode & mt5.SYMBOL_FILLING_IOC:
+AttributeError: module 'MetaTrader5' has no attribute 'SYMBOL_FILLING_IOC'
+----------------------------------------
+----------------------------------------
+Exception happened during processing of request from ('127.0.0.1', 58956)
+Traceback (most recent call last):
+  File "C:\Program Files\Python38\lib\socketserver.py", line 650, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Program Files\Python38\lib\socketserver.py", line 360, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Program Files\Python38\lib\socketserver.py", line 720, in init
+    self.handle()
+  File "C:\Program Files\Python38\lib\http\server.py", line 427, in handle
+    self.handle_one_request()
+  File "C:\Program Files\Python38\lib\http\server.py", line 415, in handle_one_request
+    method()
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\handler.py", line 46, in do_POST
+    result = terminal.send_order(order.side, order.symbol, order.volume, order.sl, order.tp, order.comment)
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\terminal.py", line 107, in send_order
+    return self._send_live(side, symbol, volume, sl, tp, comment)
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\terminal.py", line 146, in _send_live
+    "type_filling": pick_filling_mode(mt5, info.filling_mode),
+  File "C:\Users\donts\OneDrive\Документы\artyom\trading-bot\python\mt5_adapter\terminal.py", line 16, in pick_filling_mode
+    if symbol_filling_mode & mt5.SYMBOL_FILLING_IOC:
+AttributeError: module 'MetaTrader5' has no attribute 'SYMBOL_FILLING_IOC'
+----------------------------------------

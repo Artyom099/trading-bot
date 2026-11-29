@@ -1,0 +1,19 @@
+2026-11-23T14:08:40.270+0300    INFO    trader/handle.go:68     opening trade   {"target": "tp1", "side": "sell", "symbol": "GOLD", "volume": 0.01, "entry": 3624.6, "sl": 3630.04, "tp": 3620.98}
+": 3624.6, "sl": 3630.04, "tp": 3620.98}
+": 3624.6, "sl": 3630.04, "tp": 3620.98}
+2026-11-23T14:08:40.274+0300    ERROR   trader/handle.go:80     failed to open trade    {"target": "tp1", "error": "mt5 adapter http 502: {\"ok\": false, 
+\"mode\": \"live\", \"retcode\": 10027, \"comment\": \"AutoTrading disabled by client\", \"order\": 0, \"deal\": 0}"}
+2026-11-23T14:08:40.274+0300    INFO    trader/handle.go:68     opening trade   {"target": "tp2", "side": "sell", "symbol": "GOLD", "volume": 0.01, "entry": 3624.6, "sl": 3630.04, "tp": 3617.35}
+2026-11-23T14:08:40.276+0300    ERROR   trader/handle.go:80     failed to open trade    {"target": "tp2", "error": "mt5 adapter http 502: {\"ok\": false, 
+\"mode\": \"live\", \"retcode\": 10027, \"comment\": \"AutoTrading disabled by client\", \"order\": 0, \"deal\": 0}"}
+2026-11-23T14:08:40.279+0300    ERROR   trader/handle.go:138    ⛔️ kill switch triggered: trading stopped, send /start to resume {"reason": "ошибок подряд:5"}
+ 5"}
+2026-11-23T14:08:40.391+0300    WARN    trader/handle.go:63     trading stopped, remaining trades skipped       {"target": "tp3", "reason": "ошибок подряд: 5"}
+2026-11-23T14:08:40.392+0300    ERROR   app/app.go:125  failed to handle telegram message       {"error": "tp1: mt5 adapter http 502: {\"ok\": false, \"mode\": \"live\", \"retcode\": 10027, \"comment\": \"AutoTrading disabled by client\", \"order\": 0, \"deal\": 0}\ntp2: mt5 adapter http 502: {\"ok\": false, \"mode\": \"live\", \"retcode\": 10027, \"comment\": \"AutoTrading disabled by client\", \"order\": 0, \"deal\": 0}"}
+
+
+PS C:\Users\donts\OneDrive\Документы\artyom\trading-bot> Python python/mt5_adapter/app.py
+2026-11-23 13:52:07,311 INFO mt5 account login=516766890 server=FxPro-MT5 mode=real (allowed: real)
+2026-11-23 13:52:07,321 INFO mt5 adapter listening on http://127.0.0.1:8080 live=True
+2026-11-23 14:08:40,273 INFO 127.0.0.1 - "POST /v1/orders HTTP/1.1" 502 -
+2026-11-23 14:08:40,276 INFO 127.0.0.1 - "POST /v1/orders HTTP/1.1" 502 -
