@@ -16,6 +16,8 @@ flowchart LR
    - в Docker: `task docker:up` (см. [Docker](#docker))
    - нативно: `task run:trader`
 
+Сигнал можно отправить обычным текстом или в подписи к фотографии, видео и другому медиа. Команды `/stop`, `/start`, `/status` принимаются только из обычного текста сообщения. Текст, нанесённый на само изображение, не распознаётся.
+
 ## Docker
 
 В контейнере работает только `trader` (`deploy/compose/docker-compose.yml`). MT5-адаптер в Docker не кладём: пакет `MetaTrader5` работает только на Windows и говорит с `terminal64.exe`, поэтому адаптер запускается нативно на Windows рядом с терминалом. Нужны Docker и [Task](https://taskfile.dev); команды одинаковы на Mac и Windows.

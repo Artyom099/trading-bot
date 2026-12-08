@@ -102,25 +102,34 @@ func (a *App) handleTelegramUpdate(ctx context.Context, b *bot.Bot, update *mode
 	if msg == nil {
 		msg = update.ChannelPost
 	}
-	if msg == nil || msg.Text == "" {
+	if msg == nil {
+		return
+	}
+	text := msg.Text
+	if text == "" {
+		text = msg.Caption
+	}
+	if text == "" {
 		return
 	}
 
 	sentAt := time.Unix(int64(msg.Date), 0)
 
-	// Команды управления (/stop, /start, /status) обрабатываются до разбора сигнала.
-	if reply, handled := a.diContainer.TraderService().HandleCommand(ctx, msg.Chat.ID, msg.Text, sentAt); handled {
-		if reply != "" {
-			_, err := b.SendMessage(ctx, &bot.SendMessageParams{ChatID: msg.Chat.ID, Text: reply})
-			if err != nil {
-				logger.Error(ctx, "failed to send command reply", zap.Error(err))
+	// Команды управления принимаем только из Text, подпись — источник сигнала.
+	if msg.Text != "" {
+		if reply, handled := a.diContainer.TraderService().HandleCommand(ctx, msg.Chat.ID, msg.Text, sentAt); handled {
+			if reply != "" {
+				_, err := b.SendMessage(ctx, &bot.SendMessageParams{ChatID: msg.Chat.ID, Text: reply})
+				if err != nil {
+					logger.Error(ctx, "failed to send command reply", zap.Error(err))
+				}
 			}
-		}
 
-		return
+			return
+		}
 	}
 
-	err := a.diContainer.TraderService().HandleMessage(ctx, msg.Chat.ID, msg.Text, sentAt)
+	err := a.diContainer.TraderService().HandleMessage(ctx, msg.Chat.ID, text, sentAt)
 	if err != nil {
 		logger.Error(ctx, "failed to handle telegram message", zap.Error(err))
 	}
