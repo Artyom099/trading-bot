@@ -98,32 +98,53 @@ func (a *App) initTelegramBot(_ context.Context) error {
 }
 
 func (a *App) handleTelegramUpdate(ctx context.Context, b *bot.Bot, update *models.Update) {
-	msg := update.Message
+	msg := update.Message // новое сообщение в личном чате с ботом, группе или супергруппе
 	if msg == nil {
-		msg = update.ChannelPost
+		msg = update.ChannelPost // новая публикация в Telegram-канале
 	}
-	if msg == nil || msg.Text == "" {
+	if msg == nil {
+		logger.Debug(ctx, "no message or channel post found in update")
+		return
+	}
+
+	text := msg.Text
+	if text == "" {
+		text = msg.Caption
+	}
+	if text == "" {
+		logger.Debug(ctx, "no text or caption found in message")
 		return
 	}
 
 	sentAt := time.Unix(int64(msg.Date), 0)
 
-	// Команды управления (/stop, /start, /status) обрабатываются до разбора сигнала.
-	if reply, handled := a.diContainer.TraderService().HandleCommand(ctx, msg.Chat.ID, msg.Text, sentAt); handled {
-		if reply != "" {
-			_, err := b.SendMessage(ctx, &bot.SendMessageParams{ChatID: msg.Chat.ID, Text: reply})
-			if err != nil {
-				logger.Error(ctx, "failed to send command reply", zap.Error(err))
-			}
-		}
-
+	if a.handleTelegramCommand(ctx, b, msg, sentAt) {
 		return
 	}
 
-	err := a.diContainer.TraderService().HandleMessage(ctx, msg.Chat.ID, msg.Text, sentAt)
+	err := a.diContainer.TraderService().HandleMessage(ctx, msg.Chat.ID, text, sentAt)
 	if err != nil {
 		logger.Error(ctx, "failed to handle telegram message", zap.Error(err))
 	}
+}
+
+func (a *App) handleTelegramCommand(ctx context.Context, b *bot.Bot, msg *models.Message, sentAt time.Time) bool {
+	// Команды управления принимаем только из Text, подпись — источник сигнала.
+	if msg.Text == "" {
+		return false
+	}
+
+	reply, handled := a.diContainer.TraderService().HandleCommand(ctx, msg.Chat.ID, msg.Text, sentAt)
+	if !handled || reply == "" {
+		return handled
+	}
+
+	_, err := b.SendMessage(ctx, &bot.SendMessageParams{ChatID: msg.Chat.ID, Text: reply})
+	if err != nil {
+		logger.Error(ctx, "failed to send command reply", zap.Error(err))
+	}
+
+	return true
 }
 
 func (a *App) runTelegramBot(ctx context.Context) {
