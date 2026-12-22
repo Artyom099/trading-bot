@@ -70,6 +70,8 @@ class Terminal:
             log.warning("MetaTrader5.initialize() failed, running in dry-run")
             return
 
+        self._log_symbols()
+
         account = self.account()
         if account is None:
             log.warning("MT5 account info is unavailable, orders will be rejected")
@@ -84,6 +86,20 @@ class Terminal:
         )
         if account["mode"] != self.allowed_account_mode:
             log.warning("account mode %s is not allowed, orders will be rejected", account["mode"])
+
+    def _log_symbols(self) -> None:
+        try:
+            symbols = self._mt5.symbols_get()
+        except Exception as err:  # noqa: BLE001 — сбой диагностики не должен блокировать запуск
+            log.warning("MetaTrader5.symbols_get() failed: %s", err)
+            return
+
+        if symbols is None:
+            log.warning("MetaTrader5.symbols_get() failed: %s", self._mt5.last_error())
+            return
+
+        names = sorted(symbol.name for symbol in symbols)
+        log.info("mt5 symbol catalog count=%d symbols=%s", len(names), ", ".join(names))
 
     def account(self) -> dict | None:
         """Текущий счёт терминала. Читается каждый раз: в терминале можно переключить счёт."""
