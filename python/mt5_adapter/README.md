@@ -10,12 +10,12 @@ trader  --HTTP-->  этот сервис  --MT5 Python API-->  terminal64.exe  -
 
 ## Файлы
 
-| Файл | Роль |
-|---|---|
-| `app.py` | Точка входа: HTTP (`MT5_ADAPTER_HOST`/`PORT`, по умолчанию `127.0.0.1:8080`) |
-| `handler.py` | Маршруты: `GET /health`, `POST /v1/orders` |
-| `order.py` | Разбор JSON от trader (`side`, `symbol`, `volume`, `sl`, `tp`) |
-| `terminal.py` | `initialize` / `order_send` / `shutdown`. Нет MT5 — режим dry-run |
+| Файл          | Роль                                                                         |
+| ------------- | ---------------------------------------------------------------------------- |
+| `app.py`      | Точка входа: HTTP (`MT5_ADAPTER_HOST`/`PORT`, по умолчанию `127.0.0.1:8080`) |
+| `handler.py`  | Маршруты: `GET /health`, `POST /v1/orders`                                   |
+| `order.py`    | Разбор JSON от trader (`side`, `symbol`, `volume`, `sl`, `tp`)               |
+| `terminal.py` | `initialize` / `order_send` / `shutdown`. Нет MT5 — режим dry-run            |
 
 ## API
 
@@ -67,11 +67,11 @@ trader  --HTTP-->  этот сервис  --MT5 Python API-->  terminal64.exe  -
 
 Читаются из `.env` рядом с `app.py` (шаблон: `.env.example`) и из переменных окружения процесса. Переменные окружения приоритетнее файла. Нет файла — используются значения по умолчанию.
 
-| Переменная | По умолчанию | Назначение |
-|---|---|---|
-| `MT5_ADAPTER_HOST` | `127.0.0.1` | Адрес HTTP-сервера. Для доступа из Mac нужен `0.0.0.0` |
-| `MT5_ADAPTER_PORT` | `8080` | Порт |
-| `MT5_ALLOWED_ACCOUNT_MODE` | `demo` | `demo` / `real` — на какой тип счёта разрешены ордера |
+| Переменная                 | По умолчанию | Назначение                                             |
+| -------------------------- | ------------ | ------------------------------------------------------ |
+| `MT5_ADAPTER_HOST`         | `127.0.0.1`  | Адрес HTTP-сервера. Для доступа из Mac нужен `0.0.0.0` |
+| `MT5_ADAPTER_PORT`         | `8080`       | Порт                                                   |
+| `MT5_ALLOWED_ACCOUNT_MODE` | `demo`       | `demo` / `real` — на какой тип счёта разрешены ордера  |
 
 ## Запуск
 

@@ -5,9 +5,15 @@ import threading
 import time
 import unittest
 from types import SimpleNamespace
+from typing import Protocol, cast
 from unittest import mock
 
+from mt5_api import MT5API
 from terminal import Terminal, order_comment, pick_filling_mode
+
+
+class FakeMT5(MT5API, Protocol):
+    sent: list[dict]
 
 
 def fake_mt5(
@@ -19,7 +25,7 @@ def fake_mt5(
     tick_exists: bool = True,
     send_result: object = "ok",
     initialize_ok: bool = True,
-) -> SimpleNamespace:
+) -> FakeMT5:
     # Как и в настоящем пакете MetaTrader5, здесь нет SYMBOL_FILLING_FOK/IOC: они только в MQL5.
     sent: list[dict] = []
 
@@ -29,7 +35,7 @@ def fake_mt5(
             return SimpleNamespace(retcode=10009, comment="done", order=1, deal=2)
         return send_result  # type: ignore[return-value]
 
-    return SimpleNamespace(
+    mt5 = SimpleNamespace(
         ORDER_FILLING_FOK=0,
         ORDER_FILLING_IOC=1,
         ORDER_FILLING_RETURN=2,
@@ -54,6 +60,7 @@ def fake_mt5(
         last_error=lambda: (1, "error"),
         sent=sent,
     )
+    return cast(FakeMT5, mt5)
 
 
 class PickFillingModeTest(unittest.TestCase):
@@ -71,7 +78,7 @@ class PickFillingModeTest(unittest.TestCase):
 
 
 class SendOrderFillingTest(unittest.TestCase):
-    def _terminal(self, mt5: SimpleNamespace, allowed: str = "demo") -> Terminal:
+    def _terminal(self, mt5: MT5API, allowed: str = "demo") -> Terminal:
         terminal = Terminal(allowed)
         terminal._mt5 = mt5
         terminal.live = True
@@ -96,7 +103,7 @@ class SendOrderFillingTest(unittest.TestCase):
 
 
 class SendOrderErrorsTest(unittest.TestCase):
-    def _send(self, mt5: SimpleNamespace, side: str = "buy", sl: float = 90.0, tp: float = 110.0) -> dict:
+    def _send(self, mt5: MT5API, side: str = "buy", sl: float = 90.0, tp: float = 110.0) -> dict:
         terminal = Terminal("demo")
         terminal._mt5 = mt5
         terminal.live = True
@@ -191,7 +198,6 @@ class SendOrderConcurrencyTest(unittest.TestCase):
                 state["active"] -= 1
             return SimpleNamespace(retcode=10009, comment="done", order=1, deal=2)
 
-        mt5.order_send = slow_order_send
         terminal = Terminal("demo")
         terminal._mt5 = mt5
         terminal.live = True
@@ -201,10 +207,11 @@ class SendOrderConcurrencyTest(unittest.TestCase):
             threading.Thread(target=lambda: results.append(terminal.send_order("buy", "XAUUSD", 0.01, 90.0, 110.0)))
             for _ in range(5)
         ]
-        for th in threads:
-            th.start()
-        for th in threads:
-            th.join()
+        with mock.patch.object(mt5, "order_send", slow_order_send):
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join()
 
         self.assertEqual(len(results), 5)
         self.assertTrue(all(r["ok"] for r in results))
@@ -222,10 +229,10 @@ class ConnectTest(unittest.TestCase):
     def test_initialize_failure_means_dry_run(self) -> None:
         terminal = Terminal()
         mt5 = fake_mt5(initialize_ok=False)
-        mt5.symbols_get = mock.Mock()
-        with mock.patch.dict(sys.modules, {"MetaTrader5": mt5}):
+        symbols_get = mock.Mock()
+        with mock.patch.object(mt5, "symbols_get", symbols_get), mock.patch.dict(sys.modules, {"MetaTrader5": mt5}):
             terminal.connect()
-        mt5.symbols_get.assert_not_called()
+        symbols_get.assert_not_called()
         self.assertFalse(terminal.live)
         self.assertEqual(terminal.send_order("buy", "XAUUSD", 0.01, 0, 0), {"ok": True, "mode": "dry-run"})
 
@@ -239,11 +246,12 @@ class ConnectTest(unittest.TestCase):
     def test_connect_logs_symbol_catalog(self) -> None:
         terminal = Terminal()
         mt5 = fake_mt5()
-        mt5.symbols_get = mock.Mock(return_value=(SimpleNamespace(name="XAUUSD"), SimpleNamespace(name="GOLD")))
-        with mock.patch.dict(sys.modules, {"MetaTrader5": mt5}), self.assertLogs("mt5-adapter", level="INFO") as logs:
-            terminal.connect()
+        symbols_get = mock.Mock(return_value=(SimpleNamespace(name="XAUUSD"), SimpleNamespace(name="GOLD")))
+        with mock.patch.object(mt5, "symbols_get", symbols_get), mock.patch.dict(sys.modules, {"MetaTrader5": mt5}):
+            with self.assertLogs("mt5-adapter", level="INFO") as logs:
+                terminal.connect()
 
-        mt5.symbols_get.assert_called_once_with()
+        symbols_get.assert_called_once_with()
         self.assertIn("INFO:mt5-adapter:mt5 symbol catalog count=2 symbols=GOLD, XAUUSD", logs.output)
 
     def test_symbol_catalog_failure_keeps_live_connection(self) -> None:
@@ -251,16 +259,17 @@ class ConnectTest(unittest.TestCase):
             with self.subTest(error=error):
                 terminal = Terminal()
                 mt5 = fake_mt5()
-                mt5.symbols_get = mock.Mock(return_value=None, side_effect=error)
-                with mock.patch.dict(sys.modules, {"MetaTrader5": mt5}), self.assertLogs("mt5-adapter") as logs:
-                    terminal.connect()
+                symbols_get = mock.Mock(return_value=None, side_effect=error)
+                with mock.patch.object(mt5, "symbols_get", symbols_get), mock.patch.dict(sys.modules, {"MetaTrader5": mt5}):
+                    with self.assertLogs("mt5-adapter") as logs:
+                        terminal.connect()
 
                 self.assertTrue(terminal.live)
                 self.assertIn(f"WARNING:mt5-adapter:MetaTrader5.symbols_get() failed: {message}", logs.output)
 
 
 class AccountGuardTest(unittest.TestCase):
-    def _send(self, mt5: SimpleNamespace, allowed: str) -> dict:
+    def _send(self, mt5: MT5API, allowed: str) -> dict:
         terminal = Terminal(allowed)
         terminal._mt5 = mt5
         terminal.live = True

@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Any
+from importlib import import_module
+from typing import cast
+
+from mt5_api import MT5API
 
 log = logging.getLogger("mt5-adapter")
 
@@ -13,7 +16,7 @@ SYMBOL_FILLING_FOK = 1
 SYMBOL_FILLING_IOC = 2
 
 
-def pick_filling_mode(mt5: Any, symbol_filling_mode: int) -> int:
+def pick_filling_mode(mt5: MT5API, symbol_filling_mode: int) -> int:
     """Выбирает режим исполнения, который поддерживает символ у брокера.
 
     `symbol_info().filling_mode` — битовая маска разрешённых режимов (FOK=1, IOC=2).
@@ -29,7 +32,7 @@ def pick_filling_mode(mt5: Any, symbol_filling_mode: int) -> int:
 ACCOUNT_MODES = ("demo", "real")
 
 
-def account_mode(mt5: Any, trade_mode: int) -> str:
+def account_mode(mt5: MT5API, trade_mode: int) -> str:
     """Переводит `account_info().trade_mode` в demo / real / contest."""
     if trade_mode == mt5.ACCOUNT_TRADE_MODE_DEMO:
         return "demo"
@@ -50,7 +53,7 @@ class Terminal:
         if allowed_account_mode not in ACCOUNT_MODES:
             raise ValueError(f"allowed_account_mode must be one of {ACCOUNT_MODES}, got {allowed_account_mode!r}")
 
-        self._mt5: Any = None
+        self._mt5: MT5API | None = None
         self.live = False
         self.allowed_account_mode = allowed_account_mode
         # ThreadingHTTPServer обрабатывает запросы в разных потоках, а MT5 API
@@ -59,7 +62,7 @@ class Terminal:
 
     def connect(self) -> None:
         try:
-            import MetaTrader5 as mt5
+            mt5 = cast(MT5API, import_module("MetaTrader5"))
         except ImportError:
             log.warning("MetaTrader5 is not installed, running in dry-run")
             return
@@ -70,7 +73,7 @@ class Terminal:
             log.warning("MetaTrader5.initialize() failed, running in dry-run")
             return
 
-        self._log_symbols()
+        self._log_symbols(mt5)
 
         account = self.account()
         if account is None:
@@ -87,15 +90,16 @@ class Terminal:
         if account["mode"] != self.allowed_account_mode:
             log.warning("account mode %s is not allowed, orders will be rejected", account["mode"])
 
-    def _log_symbols(self) -> None:
+    @staticmethod
+    def _log_symbols(mt5: MT5API) -> None:
         try:
-            symbols = self._mt5.symbols_get()
+            symbols = mt5.symbols_get()
         except Exception as err:  # noqa: BLE001 — сбой диагностики не должен блокировать запуск
             log.warning("MetaTrader5.symbols_get() failed: %s", err)
             return
 
         if symbols is None:
-            log.warning("MetaTrader5.symbols_get() failed: %s", self._mt5.last_error())
+            log.warning("MetaTrader5.symbols_get() failed: %s", mt5.last_error())
             return
 
         names = sorted(symbol.name for symbol in symbols)
@@ -121,14 +125,15 @@ class Terminal:
             self._mt5.shutdown()
 
     def send_order(self, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str = "") -> dict:
-        if not self.live or self._mt5 is None:
+        mt5 = self._mt5
+        if not self.live or mt5 is None:
             log.info("dry-run %s %s volume=%s sl=%s tp=%s comment=%s", side, symbol, volume, sl, tp, comment)
             return {"ok": True, "mode": "dry-run"}
 
         with self._send_lock:
-            return self._send_live(side, symbol, volume, sl, tp, comment)
+            return self._send_live(mt5, side, symbol, volume, sl, tp, comment)
 
-    def _send_live(self, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str) -> dict:
+    def _send_live(self, mt5: MT5API, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str) -> dict:
         account = self.account()
         if account is None:
             return {"ok": False, "error": "cannot verify MT5 account, order rejected"}
@@ -141,7 +146,6 @@ class Terminal:
                 ),
             }
 
-        mt5 = self._mt5
         if not mt5.symbol_select(symbol, True):
             return {"ok": False, "error": f"unknown symbol {symbol}"}
 
@@ -155,7 +159,7 @@ class Terminal:
 
         order_type = mt5.ORDER_TYPE_BUY if side == "buy" else mt5.ORDER_TYPE_SELL
         price = tick.ask if side == "buy" else tick.bid
-        request = {
+        request: dict[str, int | float | str] = {
             "action": mt5.TRADE_ACTION_DEAL,
             "symbol": symbol,
             "volume": volume,

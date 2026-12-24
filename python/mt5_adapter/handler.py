@@ -13,8 +13,8 @@ log = logging.getLogger("mt5-adapter")
 
 def new_handler(terminal: Terminal) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt: str, *args: Any) -> None:
-            log.info("%s - %s", self.address_string(), fmt % args)
+        def log_message(self, format: str, *args: Any) -> None:
+            log.info("%s - %s", self.address_string(), format % args)
 
         def do_GET(self) -> None:
             if self.path != "/health":
