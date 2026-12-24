@@ -10,6 +10,7 @@ from http.server import ThreadingHTTPServer
 from typing import Any
 
 from handler import new_handler
+from terminal import AccountState, OrderResult
 
 
 class StubTerminal:
@@ -18,16 +19,23 @@ class StubTerminal:
     live = True
     allowed_account_mode = "demo"
 
-    def __init__(self, result: dict | None = None, error: Exception | None = None) -> None:
-        self.result = result or {"ok": True, "mode": "live"}
+    def __init__(self, result: OrderResult | None = None, error: Exception | None = None) -> None:
+        self.result: OrderResult = result or {
+            "ok": True,
+            "mode": "live",
+            "retcode": 10009,
+            "comment": "done",
+            "order": 1,
+            "deal": 2,
+        }
         self.error = error
 
-    def account(self) -> dict | None:
+    def account(self) -> AccountState:
         if self.error:
             raise self.error
         return {"login": 1, "server": "Broker-Demo", "mode": "demo"}
 
-    def send_order(self, *args: Any) -> dict:
+    def send_order(self, *args: Any) -> OrderResult:
         if self.error:
             raise self.error
         return self.result

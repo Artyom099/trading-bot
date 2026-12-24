@@ -3,9 +3,9 @@ from __future__ import annotations
 import logging
 import threading
 from importlib import import_module
-from typing import cast
+from typing import Literal, TypedDict, Union, cast
 
-from mt5_api import MT5API
+from mt5_api import MT5API, MT5OrderRequest
 
 log = logging.getLogger("mt5-adapter")
 
@@ -30,9 +30,38 @@ def pick_filling_mode(mt5: MT5API, symbol_filling_mode: int) -> int:
 
 
 ACCOUNT_MODES = ("demo", "real")
+AccountMode = Literal["demo", "real", "contest"]
 
 
-def account_mode(mt5: MT5API, trade_mode: int) -> str:
+class AccountState(TypedDict):
+    login: int
+    server: str
+    mode: AccountMode
+
+
+class _DryRunOrderResult(TypedDict):
+    ok: Literal[True]
+    mode: Literal["dry-run"]
+
+
+class _OrderError(TypedDict):
+    ok: Literal[False]
+    error: str
+
+
+class _LiveOrderResult(TypedDict):
+    ok: bool
+    mode: Literal["live"]
+    retcode: int
+    comment: str
+    order: int
+    deal: int
+
+
+OrderResult = Union[_DryRunOrderResult, _OrderError, _LiveOrderResult]
+
+
+def account_mode(mt5: MT5API, trade_mode: int) -> AccountMode:
     """Переводит `account_info().trade_mode` в demo / real / contest."""
     if trade_mode == mt5.ACCOUNT_TRADE_MODE_DEMO:
         return "demo"
@@ -105,7 +134,7 @@ class Terminal:
         names = sorted(symbol.name for symbol in symbols)
         log.info("mt5 symbol catalog count=%d symbols=%s", len(names), ", ".join(names))
 
-    def account(self) -> dict | None:
+    def account(self) -> AccountState | None:
         """Текущий счёт терминала. Читается каждый раз: в терминале можно переключить счёт."""
         if not self.live or self._mt5 is None:
             return None
@@ -124,7 +153,7 @@ class Terminal:
         if self.live and self._mt5 is not None:
             self._mt5.shutdown()
 
-    def send_order(self, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str = "") -> dict:
+    def send_order(self, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str = "") -> OrderResult:
         mt5 = self._mt5
         if not self.live or mt5 is None:
             log.info("dry-run %s %s volume=%s sl=%s tp=%s comment=%s", side, symbol, volume, sl, tp, comment)
@@ -133,7 +162,9 @@ class Terminal:
         with self._send_lock:
             return self._send_live(mt5, side, symbol, volume, sl, tp, comment)
 
-    def _send_live(self, mt5: MT5API, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str) -> dict:
+    def _send_live(
+        self, mt5: MT5API, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str
+    ) -> _OrderError | _LiveOrderResult:
         account = self.account()
         if account is None:
             return {"ok": False, "error": "cannot verify MT5 account, order rejected"}
@@ -159,7 +190,7 @@ class Terminal:
 
         order_type = mt5.ORDER_TYPE_BUY if side == "buy" else mt5.ORDER_TYPE_SELL
         price = tick.ask if side == "buy" else tick.bid
-        request: dict[str, int | float | str] = {
+        request: MT5OrderRequest = {
             "action": mt5.TRADE_ACTION_DEAL,
             "symbol": symbol,
             "volume": volume,

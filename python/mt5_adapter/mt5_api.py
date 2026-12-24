@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Protocol, TypedDict
 
 
 class _SymbolName(Protocol):
@@ -46,6 +46,24 @@ class _OrderResult(Protocol):
     def deal(self) -> int: ...
 
 
+class _OrderStops(TypedDict, total=False):
+    sl: float
+    tp: float
+
+
+class MT5OrderRequest(_OrderStops):
+    action: int
+    symbol: str
+    volume: float
+    type: int
+    price: float
+    deviation: int
+    magic: int
+    comment: str
+    type_time: int
+    type_filling: int
+
+
 class MT5API(Protocol):
     """Часть Python API MetaTrader5, которую использует адаптер."""
 
@@ -74,6 +92,6 @@ class MT5API(Protocol):
 
     def symbol_info_tick(self, symbol: str, /) -> _Tick | None: ...
 
-    def order_send(self, request: dict[str, int | float | str], /) -> _OrderResult | None: ...
+    def order_send(self, request: MT5OrderRequest, /) -> _OrderResult | None: ...
 
     def last_error(self) -> tuple[int, str]: ...

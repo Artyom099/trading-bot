@@ -8,12 +8,12 @@ from types import SimpleNamespace
 from typing import Protocol, cast
 from unittest import mock
 
-from mt5_api import MT5API
-from terminal import Terminal, order_comment, pick_filling_mode
+from mt5_api import MT5API, MT5OrderRequest
+from terminal import OrderResult, Terminal, order_comment, pick_filling_mode
 
 
 class FakeMT5(MT5API, Protocol):
-    sent: list[dict]
+    sent: list[MT5OrderRequest]
 
 
 def fake_mt5(
@@ -27,9 +27,9 @@ def fake_mt5(
     initialize_ok: bool = True,
 ) -> FakeMT5:
     # Как и в настоящем пакете MetaTrader5, здесь нет SYMBOL_FILLING_FOK/IOC: они только в MQL5.
-    sent: list[dict] = []
+    sent: list[MT5OrderRequest] = []
 
-    def order_send(request: dict) -> SimpleNamespace | None:
+    def order_send(request: MT5OrderRequest) -> SimpleNamespace | None:
         sent.append(request)
         if send_result == "ok":
             return SimpleNamespace(retcode=10009, comment="done", order=1, deal=2)
@@ -103,7 +103,7 @@ class SendOrderFillingTest(unittest.TestCase):
 
 
 class SendOrderErrorsTest(unittest.TestCase):
-    def _send(self, mt5: MT5API, side: str = "buy", sl: float = 90.0, tp: float = 110.0) -> dict:
+    def _send(self, mt5: MT5API, side: str = "buy", sl: float = 90.0, tp: float = 110.0) -> OrderResult:
         terminal = Terminal("demo")
         terminal._mt5 = mt5
         terminal.live = True
@@ -113,28 +113,28 @@ class SendOrderErrorsTest(unittest.TestCase):
         mt5 = fake_mt5(symbol_selectable=False)
         result = self._send(mt5)
         self.assertFalse(result["ok"])
-        self.assertIn("unknown symbol", result["error"])
+        self.assertIn("unknown symbol", result.get("error", ""))
         self.assertEqual(mt5.sent, [])
 
     def test_no_tick(self) -> None:
         mt5 = fake_mt5(tick_exists=False)
         result = self._send(mt5)
         self.assertFalse(result["ok"])
-        self.assertIn("no tick", result["error"])
+        self.assertIn("no tick", result.get("error", ""))
         self.assertEqual(mt5.sent, [])
 
     def test_order_send_returns_none(self) -> None:
         mt5 = fake_mt5(send_result=None)
         result = self._send(mt5)
         self.assertFalse(result["ok"])
-        self.assertIn("error", result["error"])  # str(last_error())
+        self.assertIn("error", result.get("error", ""))  # str(last_error())
 
     def test_rejected_by_broker(self) -> None:
         rejected = SimpleNamespace(retcode=10016, comment="Invalid stops", order=0, deal=0)
         result = self._send(fake_mt5(send_result=rejected))
         self.assertFalse(result["ok"])
-        self.assertEqual(result["retcode"], 10016)
-        self.assertEqual(result["comment"], "Invalid stops")
+        self.assertEqual(result.get("retcode"), 10016)
+        self.assertEqual(result.get("comment"), "Invalid stops")
 
     def test_successful_order_result(self) -> None:
         result = self._send(fake_mt5())
@@ -145,7 +145,7 @@ class SendOrderErrorsTest(unittest.TestCase):
 
 
 class SendOrderRequestTest(unittest.TestCase):
-    def _request(self, side: str, sl: float, tp: float) -> dict:
+    def _request(self, side: str, sl: float, tp: float) -> MT5OrderRequest:
         mt5 = fake_mt5()
         terminal = Terminal("demo")
         terminal._mt5 = mt5
@@ -157,7 +157,7 @@ class SendOrderRequestTest(unittest.TestCase):
         req = self._request("buy", 90.0, 110.0)
         self.assertEqual(req["type"], 0)
         self.assertEqual(req["price"], 101.0)
-        self.assertEqual((req["sl"], req["tp"]), (90.0, 110.0))
+        self.assertEqual((req.get("sl"), req.get("tp")), (90.0, 110.0))
         self.assertEqual((req["symbol"], req["volume"]), ("XAUUSD", 0.01))
 
     def test_sell_uses_bid(self) -> None:
@@ -189,7 +189,7 @@ class SendOrderConcurrencyTest(unittest.TestCase):
         state = {"active": 0, "max_active": 0}
         guard = threading.Lock()
 
-        def slow_order_send(request: dict) -> SimpleNamespace:
+        def slow_order_send(request: MT5OrderRequest) -> SimpleNamespace:
             with guard:
                 state["active"] += 1
                 state["max_active"] = max(state["max_active"], state["active"])
@@ -202,7 +202,7 @@ class SendOrderConcurrencyTest(unittest.TestCase):
         terminal._mt5 = mt5
         terminal.live = True
 
-        results: list[dict] = []
+        results: list[OrderResult] = []
         threads = [
             threading.Thread(target=lambda: results.append(terminal.send_order("buy", "XAUUSD", 0.01, 90.0, 110.0)))
             for _ in range(5)
@@ -269,7 +269,7 @@ class ConnectTest(unittest.TestCase):
 
 
 class AccountGuardTest(unittest.TestCase):
-    def _send(self, mt5: MT5API, allowed: str) -> dict:
+    def _send(self, mt5: MT5API, allowed: str) -> OrderResult:
         terminal = Terminal(allowed)
         terminal._mt5 = mt5
         terminal.live = True
@@ -279,7 +279,7 @@ class AccountGuardTest(unittest.TestCase):
         mt5 = fake_mt5(trade_mode=2)
         result = self._send(mt5, "demo")
         self.assertFalse(result["ok"])
-        self.assertIn("real", result["error"])
+        self.assertIn("real", result.get("error", ""))
         self.assertEqual(mt5.sent, [])
 
     def test_demo_account_rejected_when_real_required(self) -> None:

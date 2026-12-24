@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from http.server import BaseHTTPRequestHandler
 from typing import Any
 
@@ -54,11 +55,11 @@ def new_handler(terminal: Terminal) -> type[BaseHTTPRequestHandler]:
                 self._json(502, {"ok": False, "error": f"internal error: {err}"})
                 return
 
-            status = 200 if result.get("ok") else 502
+            status = 200 if result["ok"] else 502
             self._json(status, result)
 
-        def _json(self, status: int, payload: dict) -> None:
-            body = json.dumps(payload).encode()
+        def _json(self, status: int, payload: Mapping[str, object]) -> None:
+            body = json.dumps(dict[str, object](payload)).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
