@@ -32,6 +32,8 @@ jobs:
 
       - name: 📌 Install Task
         uses: arduino/setup-task@v2.0.0
+        with:
+          repo-token: ${{ github.token }}
 
       - name: ✅ Run golangci-lint via Taskfile
         env:
@@ -59,6 +61,8 @@ jobs:
 
       - name: Install Task
         uses: arduino/setup-task@v2.0.0
+        with:
+          repo-token: ${{ github.token }}
 
       - name: Run Go tests via Taskfile
         run: task test:go

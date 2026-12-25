@@ -28,6 +28,8 @@ jobs:
 
       - name: Install Task
         uses: arduino/setup-task@v2.0.0
+        with:
+          repo-token: ${{ github.token }}
 
       - name: Install Ruff
         env:
@@ -55,6 +57,8 @@ jobs:
 
       - name: Install Task
         uses: arduino/setup-task@v2.0.0
+        with:
+          repo-token: ${{ github.token }}
 
       - name: Install mt5_adapter dependencies
         run: python -m pip install -r python/mt5_adapter/requirements.txt
