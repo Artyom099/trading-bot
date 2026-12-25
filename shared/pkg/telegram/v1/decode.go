@@ -8,15 +8,15 @@ import (
 )
 
 var (
-	entryRe = regexp.MustCompile(`(?i)зона входа:\s*([0-9]+(?:\.[0-9]+)?)`)
-	tp1Re   = regexp.MustCompile(`(?i)tp1:\s*([0-9]+(?:\.[0-9]+)?)`)
-	tp2Re   = regexp.MustCompile(`(?i)tp2:\s*([0-9]+(?:\.[0-9]+)?)`)
-	tp3Re   = regexp.MustCompile(`(?i)tp3:\s*([0-9]+(?:\.[0-9]+)?)`)
-	slRe    = regexp.MustCompile(`(?i)стоп:\s*([0-9]+(?:\.[0-9]+)?)`)
+	entryRe = regexp.MustCompile(`(?i)зона входа:\s*([0-9]+(?:[.,][0-9]+)?)`)
+	tp1Re   = regexp.MustCompile(`(?i)tp1:\s*([0-9]+(?:[.,][0-9]+)?)`)
+	tp2Re   = regexp.MustCompile(`(?i)tp2:\s*([0-9]+(?:[.,][0-9]+)?)`)
+	tp3Re   = regexp.MustCompile(`(?i)tp3:\s*([0-9]+(?:[.,][0-9]+)?)`)
+	slRe    = regexp.MustCompile(`(?i)стоп:\s*([0-9]+(?:[.,][0-9]+)?)`)
 )
 
 // tpRe — одиночная цель без номера ("→ TP: 3612.01"), считается первой целью, если нет явного TP1.
-var tpRe = regexp.MustCompile(`(?i)\btp:\s*([0-9]+(?:\.[0-9]+)?)`)
+var tpRe = regexp.MustCompile(`(?i)\btp:\s*([0-9]+(?:[.,][0-9]+)?)`)
 
 // Decode разбирает plaintext Telegram-сообщение по контракту v1.
 func Decode(text string) (Signal, error) {
@@ -116,7 +116,7 @@ func parsePrice(re *regexp.Regexp, text string) float64 {
 		return 0
 	}
 
-	price, err := strconv.ParseFloat(match[1], 64)
+	price, err := strconv.ParseFloat(strings.ReplaceAll(match[1], ",", "."), 64)
 	if err != nil {
 		return 0
 	}
