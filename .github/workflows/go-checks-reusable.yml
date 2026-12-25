@@ -38,6 +38,12 @@ jobs:
         with:
           repo-token: ${{ github.token }}
 
+      - name: Cache golangci-lint binary
+        uses: actions/cache@v6.1.0
+        with:
+          path: bin/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ runner.arch }}-go-${{ inputs.go-version }}-${{ inputs.golangci-lint-version }}
+
       - name: ✅ Run golangci-lint via Taskfile
         env:
           MODULES: ${{ inputs.modules }}
