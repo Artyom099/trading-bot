@@ -11,7 +11,7 @@ flowchart LR
 
 ## Quick start
 1. Скопировать `deploy/compose/trader/.env.example` в `.env` и заполнить (для адаптера аналогично: `python/mt5_adapter/.env.example`). Если trader будет в Docker, в `.env` адаптера нужен `MT5_ADAPTER_HOST=0.0.0.0`
-2. `task run:mt5-adapter` — Python-адаптер на Windows с открытым MT5 (всегда нативно, не в Docker)
+2. Установить [зависимости адаптера](python/mt5_adapter/README.md#запуск) и выполнить `task run:mt5-adapter` на Windows с открытым MT5.
 3. Go-сервис слушает один Telegram-чат и открывает сделки. Запустить одним из способов:
    - в Docker: `task docker:up` (см. [Docker](#docker))
    - нативно: `task run:trader`
@@ -24,28 +24,23 @@ flowchart LR
 
 Конфиг берётся из того же `deploy/compose/trader/.env`, что и при нативном запуске. В compose подменяются `MT5_ADAPTER_URL` (на `http://host.docker.internal:8080`) и `KILLSWITCH_STATE_FILE` (файл в томе `trader_data`).
 
-| Команда | Что делает |
-|---|---|
-| `task docker:up` | собрать и поднять trader |
-| `task docker:logs` | логи |
-| `task docker:down` | остановить (состояние стоп-крана в томе сохраняется) |
-| `task docker:build` | только собрать образ |
+| Команда             | Что делает                                           |
+| ------------------- | ---------------------------------------------------- |
+| `task docker:up`    | собрать и поднять trader                             |
+| `task docker:logs`  | логи                                                 |
+| `task docker:down`  | остановить (состояние стоп-крана в томе сохраняется) |
+| `task docker:build` | только собрать образ                                 |
 
 Адаптер на Windows: `task run:mt5-adapter`, в его `.env` — `MT5_ADAPTER_HOST=0.0.0.0`, порт 8080 разрешить в файрволе.
 
 ## Commands
 
-- Run unit-tests:
-```
-task test:unit
-```
+| Команда                 | Что делает                                                           |
+| ----------------------- | -------------------------------------------------------------------- |
+| `task test:go`          | Запускает тесты Go-модулей. `task test:unit` — алиас                 |
+| `task lint:do`          | Проверяет Go-модули через golangci-lint                              |
+| `task format`           | Форматирует Go-код                                                   |
+| `task test:mt5-adapter` | Запускает тесты Python-адаптера                                      |
+| `task lint:mt5-adapter` | Проверяет Python-адаптер через Ruff. Версия указана в `Taskfile.yml` |
 
-- Format:
-```
-task format
-```
-
-- Lint:
-```
-task lint:do
-```
+GitHub Actions запускает проверки Go и Python параллельно для pull request в `main`. В каждом workflow линтинг и тесты выполняются отдельными джобами.
