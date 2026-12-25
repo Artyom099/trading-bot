@@ -7,7 +7,7 @@ import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
-from typing import Any
+from typing import Any, ClassVar
 
 from handler import new_handler
 from terminal import AccountState, OrderResult
@@ -68,7 +68,7 @@ class HandlerTest(unittest.TestCase):
         except urllib.error.HTTPError as err:
             return err.code, json.loads(err.read())
 
-    ORDER = {"side": "buy", "symbol": "GOLD", "volume": 0.01, "sl": 90.0, "tp": 110.0}
+    ORDER: ClassVar[dict[str, str | float]] = {"side": "buy", "symbol": "GOLD", "volume": 0.01, "sl": 90.0, "tp": 110.0}
 
     def test_order_ok(self) -> None:
         base = self._serve(StubTerminal())

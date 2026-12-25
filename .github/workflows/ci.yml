@@ -11,7 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       go-version: ${{ steps.extract.outputs.GO_VERSION }}
+      python-version: ${{ steps.extract.outputs.PYTHON_VERSION }}
       golangci-lint-version: ${{ steps.extract.outputs.GOLANGCI_LINT_VERSION }}
+      ruff-version: ${{ steps.extract.outputs.RUFF_VERSION }}
       modules: ${{ steps.extract.outputs.LINT_MODULES }}
 
     steps:
@@ -24,10 +26,17 @@ jobs:
           chmod +x .github/scripts/extract-versions.sh
           .github/scripts/extract-versions.sh
 
-  lint:
+  go-checks:
     needs: extract-vars
-    uses: ./.github/workflows/lint-reusable.yml
+    uses: ./.github/workflows/go-checks-reusable.yml
     with:
       modules: ${{ needs.extract-vars.outputs.modules }}
       go-version: ${{ needs.extract-vars.outputs.go-version }}
       golangci-lint-version: ${{ needs.extract-vars.outputs.golangci-lint-version }}
+
+  python-checks:
+    needs: extract-vars
+    uses: ./.github/workflows/python-checks-reusable.yml
+    with:
+      python-version: ${{ needs.extract-vars.outputs.python-version }}
+      ruff-version: ${{ needs.extract-vars.outputs.ruff-version }}

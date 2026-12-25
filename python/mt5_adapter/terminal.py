@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 from importlib import import_module
-from typing import Literal, TypedDict, Union, cast
+from typing import Literal, TypedDict, cast
 
 from mt5_api import MT5API, MT5OrderRequest
 
@@ -58,7 +58,7 @@ class _LiveOrderResult(TypedDict):
     deal: int
 
 
-OrderResult = Union[_DryRunOrderResult, _OrderError, _LiveOrderResult]
+OrderResult = _DryRunOrderResult | _OrderError | _LiveOrderResult
 
 
 def account_mode(mt5: MT5API, trade_mode: int) -> AccountMode:

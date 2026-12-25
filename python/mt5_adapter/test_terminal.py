@@ -247,9 +247,12 @@ class ConnectTest(unittest.TestCase):
         terminal = Terminal()
         mt5 = fake_mt5()
         symbols_get = mock.Mock(return_value=(SimpleNamespace(name="XAUUSD"), SimpleNamespace(name="GOLD")))
-        with mock.patch.object(mt5, "symbols_get", symbols_get), mock.patch.dict(sys.modules, {"MetaTrader5": mt5}):
-            with self.assertLogs("mt5-adapter", level="INFO") as logs:
-                terminal.connect()
+        with (
+            mock.patch.object(mt5, "symbols_get", symbols_get),
+            mock.patch.dict(sys.modules, {"MetaTrader5": mt5}),
+            self.assertLogs("mt5-adapter", level="INFO") as logs,
+        ):
+            terminal.connect()
 
         symbols_get.assert_called_once_with()
         self.assertIn("INFO:mt5-adapter:mt5 symbol catalog count=2 symbols=GOLD, XAUUSD", logs.output)
@@ -260,9 +263,12 @@ class ConnectTest(unittest.TestCase):
                 terminal = Terminal()
                 mt5 = fake_mt5()
                 symbols_get = mock.Mock(return_value=None, side_effect=error)
-                with mock.patch.object(mt5, "symbols_get", symbols_get), mock.patch.dict(sys.modules, {"MetaTrader5": mt5}):
-                    with self.assertLogs("mt5-adapter") as logs:
-                        terminal.connect()
+                with (
+                    mock.patch.object(mt5, "symbols_get", symbols_get),
+                    mock.patch.dict(sys.modules, {"MetaTrader5": mt5}),
+                    self.assertLogs("mt5-adapter") as logs,
+                ):
+                    terminal.connect()
 
                 self.assertTrue(terminal.live)
                 self.assertIn(f"WARNING:mt5-adapter:MetaTrader5.symbols_get() failed: {message}", logs.output)

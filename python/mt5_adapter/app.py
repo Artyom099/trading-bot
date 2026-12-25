@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """HTTP adapter: trader -> MetaTrader 5. Live orders need Windows + a running MT5 terminal."""
 
 from __future__ import annotations
@@ -9,7 +8,6 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from dotenv import load_dotenv
-
 from handler import new_handler
 from terminal import Terminal
 
