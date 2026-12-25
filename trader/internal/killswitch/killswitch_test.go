@@ -22,6 +22,26 @@ func mustNew(t *testing.T, cfg Config) *Switch {
 	return s
 }
 
+func mustRecordTradeResult(t *testing.T, s *Switch, tradeErr error) bool {
+	t.Helper()
+
+	stoppedNow, err := s.RecordTradeResult(tradeErr)
+	if err != nil {
+		t.Fatalf("RecordTradeResult: %v", err)
+	}
+	return stoppedNow
+}
+
+func mustAllowSignal(t *testing.T, s *Switch) (allowed, stoppedNow bool) {
+	t.Helper()
+
+	allowed, stoppedNow, err := s.AllowSignal()
+	if err != nil {
+		t.Fatalf("AllowSignal: %v", err)
+	}
+	return allowed, stoppedNow
+}
+
 func TestStopAndResume(t *testing.T) {
 	s := mustNew(t, Config{})
 
@@ -108,11 +128,11 @@ func TestConsecutiveErrorsStop(t *testing.T) {
 	s := mustNew(t, Config{MaxConsecutiveErrors: 3})
 
 	for i := 1; i <= 2; i++ {
-		if stoppedNow, _ := s.RecordTradeResult(errTrade); stoppedNow {
+		if mustRecordTradeResult(t, s, errTrade) {
 			t.Fatalf("stopped too early at error %d", i)
 		}
 	}
-	if stoppedNow, _ := s.RecordTradeResult(errTrade); !stoppedNow {
+	if !mustRecordTradeResult(t, s, errTrade) {
 		t.Fatal("must stop at the 3rd consecutive error")
 	}
 	if stopped, reason := s.Stopped(); !stopped || reason == "" {
@@ -123,11 +143,11 @@ func TestConsecutiveErrorsStop(t *testing.T) {
 func TestSuccessResetsConsecutiveErrors(t *testing.T) {
 	s := mustNew(t, Config{MaxConsecutiveErrors: 3})
 
-	s.RecordTradeResult(errTrade)
-	s.RecordTradeResult(errTrade)
-	s.RecordTradeResult(nil)
-	s.RecordTradeResult(errTrade)
-	s.RecordTradeResult(errTrade)
+	mustRecordTradeResult(t, s, errTrade)
+	mustRecordTradeResult(t, s, errTrade)
+	mustRecordTradeResult(t, s, nil)
+	mustRecordTradeResult(t, s, errTrade)
+	mustRecordTradeResult(t, s, errTrade)
 
 	if stopped, _ := s.Stopped(); stopped {
 		t.Fatal("success in the middle must reset the counter")
@@ -138,8 +158,8 @@ func TestZeroLimitsDisableChecks(t *testing.T) {
 	s := mustNew(t, Config{})
 
 	for i := 0; i < 100; i++ {
-		s.RecordTradeResult(errTrade)
-		if allowed, _, _ := s.AllowSignal(); !allowed {
+		mustRecordTradeResult(t, s, errTrade)
+		if allowed, _ := mustAllowSignal(t, s); !allowed {
 			t.Fatal("limits are disabled, signal must be allowed")
 		}
 	}
@@ -152,12 +172,12 @@ func TestSignalsPerDayLimit(t *testing.T) {
 	s := mustNew(t, Config{MaxSignalsPerDay: 2})
 
 	for i := 0; i < 2; i++ {
-		if allowed, _, _ := s.AllowSignal(); !allowed {
+		if allowed, _ := mustAllowSignal(t, s); !allowed {
 			t.Fatalf("signal %d must be allowed", i+1)
 		}
 	}
 
-	allowed, stoppedNow, _ := s.AllowSignal()
+	allowed, stoppedNow := mustAllowSignal(t, s)
 	if allowed || !stoppedNow {
 		t.Fatalf("3rd signal: allowed=%v stoppedNow=%v, want false/true", allowed, stoppedNow)
 	}
@@ -166,7 +186,7 @@ func TestSignalsPerDayLimit(t *testing.T) {
 	}
 
 	// пока остановлено — сигналы блокируются, но «stoppedNow» уже не срабатывает
-	allowed, stoppedNow, _ = s.AllowSignal()
+	allowed, stoppedNow = mustAllowSignal(t, s)
 	if allowed || stoppedNow {
 		t.Fatalf("while stopped: allowed=%v stoppedNow=%v, want false/false", allowed, stoppedNow)
 	}
@@ -177,12 +197,12 @@ func TestSignalsWindowExpires(t *testing.T) {
 	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 
-	s.AllowSignal()
-	s.AllowSignal()
+	mustAllowSignal(t, s)
+	mustAllowSignal(t, s)
 
 	now = now.Add(25 * time.Hour) // старые сигналы вышли из окна
 
-	if allowed, _, _ := s.AllowSignal(); !allowed {
+	if allowed, _ := mustAllowSignal(t, s); !allowed {
 		t.Fatal("signals older than 24h must not count")
 	}
 	if got := s.Status().SignalsLast24h; got != 1 {
@@ -193,9 +213,9 @@ func TestSignalsWindowExpires(t *testing.T) {
 func TestResumeResetsCounters(t *testing.T) {
 	s := mustNew(t, Config{MaxConsecutiveErrors: 2, MaxSignalsPerDay: 1})
 
-	s.AllowSignal()
-	s.RecordTradeResult(errTrade)
-	s.RecordTradeResult(errTrade) // стоп по ошибкам
+	mustAllowSignal(t, s)
+	mustRecordTradeResult(t, s, errTrade)
+	mustRecordTradeResult(t, s, errTrade) // стоп по ошибкам
 
 	if _, err := s.Resume(); err != nil {
 		t.Fatal(err)
@@ -205,7 +225,7 @@ func TestResumeResetsCounters(t *testing.T) {
 	if st.ConsecutiveErrors != 0 || st.SignalsLast24h != 0 {
 		t.Fatalf("counters must be reset: %+v", st)
 	}
-	if allowed, _, _ := s.AllowSignal(); !allowed {
+	if allowed, _ := mustAllowSignal(t, s); !allowed {
 		t.Fatal("after Resume the next signal must be allowed, not re-stopped by old counters")
 	}
 }
@@ -235,8 +255,12 @@ func TestConcurrentUse(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s.AllowSignal()
-			s.RecordTradeResult(errTrade)
+			if _, _, err := s.AllowSignal(); err != nil {
+				t.Errorf("AllowSignal: %v", err)
+			}
+			if _, err := s.RecordTradeResult(errTrade); err != nil {
+				t.Errorf("RecordTradeResult: %v", err)
+			}
 			s.Status()
 			s.Stopped()
 		}()
