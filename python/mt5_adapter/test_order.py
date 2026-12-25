@@ -44,9 +44,8 @@ class ParseOrderTest(unittest.TestCase):
 
     def test_non_positive_volume(self) -> None:
         for volume in (0, -0.01):
-            with self.subTest(volume=volume):
-                with self.assertRaises(ValueError):
-                    parse_order({"side": "buy", "symbol": "XAUUSD", "volume": volume})
+            with self.subTest(volume=volume), self.assertRaises(ValueError):
+                parse_order({"side": "buy", "symbol": "XAUUSD", "volume": volume})
 
     def test_missing_required(self) -> None:
         body = {"side": "buy", "symbol": "XAUUSD", "volume": 0.01}

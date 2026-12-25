@@ -28,7 +28,8 @@ def new_handler(terminal: Terminal) -> type[BaseHTTPRequestHandler]:
                     "account": terminal.account(),
                     "allowed_account_mode": terminal.allowed_account_mode,
                 }
-            except Exception as err:  # noqa: BLE001 — любая ошибка терминала должна стать ответом, а не обрывом
+            except Exception as err:
+                # Ошибка терминала должна возвращаться клиенту в HTTP-ответе.
                 log.exception("health check failed")
                 self._json(500, {"status": "error", "error": f"internal error: {err}"})
                 return
@@ -50,7 +51,8 @@ def new_handler(terminal: Terminal) -> type[BaseHTTPRequestHandler]:
 
             try:
                 result = terminal.send_order(order.side, order.symbol, order.volume, order.sl, order.tp, order.comment)
-            except Exception as err:  # noqa: BLE001 — иначе соединение оборвётся без ответа, и trader не узнает причину
+            except Exception as err:
+                # Trader получает причину ошибки в HTTP-ответе.
                 log.exception("send_order failed")
                 self._json(502, {"ok": False, "error": f"internal error: {err}"})
                 return

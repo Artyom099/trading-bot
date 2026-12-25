@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 from importlib import import_module
-from typing import Literal, TypedDict, Union, cast
+from typing import Literal, TypedDict, cast
 
 from mt5_api import MT5API, MT5OrderRequest
 
@@ -58,7 +58,7 @@ class _LiveOrderResult(TypedDict):
     deal: int
 
 
-OrderResult = Union[_DryRunOrderResult, _OrderError, _LiveOrderResult]
+OrderResult = _DryRunOrderResult | _OrderError | _LiveOrderResult
 
 
 def account_mode(mt5: MT5API, trade_mode: int) -> AccountMode:
@@ -131,8 +131,7 @@ class Terminal:
             log.warning("MetaTrader5.symbols_get() failed: %s", mt5.last_error())
             return
 
-        names = sorted(symbol.name for symbol in symbols)
-        log.info("mt5 symbol catalog count=%d symbols=%s", len(names), ", ".join(names))
+        log.info("mt5 symbol catalog count=%d", len(symbols))
 
     def account(self) -> AccountState | None:
         """Текущий счёт терминала. Читается каждый раз: в терминале можно переключить счёт."""

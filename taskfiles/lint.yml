@@ -1,6 +1,11 @@
 version: "3"
 
 tasks:
+  mt5-adapter:
+    desc: "Проверяет Python-адаптер MT5 через Ruff"
+    cmds:
+      - python3 -m ruff check python/mt5_adapter
+
   do:
     desc: "Запускает golangci-lint для всех модулей"
     summary: |

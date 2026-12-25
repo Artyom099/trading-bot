@@ -14,7 +14,7 @@ trader  --HTTP-->  этот сервис  --MT5 Python API-->  terminal64.exe  -
 | ------------- | ---------------------------------------------------------------------------- |
 | `app.py`      | Точка входа: HTTP (`MT5_ADAPTER_HOST`/`PORT`, по умолчанию `127.0.0.1:8080`) |
 | `handler.py`  | Маршруты: `GET /health`, `POST /v1/orders`                                   |
-| `order.py`    | Разбор JSON от trader (`side`, `symbol`, `volume`, `sl`, `tp`)               |
+| `order.py`    | Разбор JSON от trader (`side`, `symbol`, `volume`, `sl`, `tp`, `comment`)    |
 | `terminal.py` | `initialize` / `order_send` / `shutdown`. Нет MT5 — режим dry-run            |
 
 ## API
@@ -31,9 +31,9 @@ trader  --HTTP-->  этот сервис  --MT5 Python API-->  terminal64.exe  -
 }
 ```
 
-- `200` — ордер принят (`mode: live` или `dry-run`)
-- `400` — кривое тело
-- `502` — терминал отклонил заявку
+- `200` — ордер принят в `live` или обработан в `dry-run`
+- `400` — некорректное тело запроса
+- `502` — заявка отклонена или произошла ошибка при её обработке
 
 `GET /health` →
 
@@ -50,7 +50,7 @@ trader  --HTTP-->  этот сервис  --MT5 Python API-->  terminal64.exe  -
 }
 ```
 
-`account` — `null` в dry-run.
+`account` имеет значение `null` в dry-run или если данные счёта недоступны.
 
 ## Защита от неверного счёта
 
@@ -62,6 +62,8 @@ trader  --HTTP-->  этот сервис  --MT5 Python API-->  terminal64.exe  -
 - **dry-run** — пакет не установлен или терминал не поднялся. Ордер только логируется, в рынок не уходит.
 
 На Mac/Linux адаптер стартует, но всегда в dry-run: официальный Python API — Windows-only.
+
+После успешного подключения адаптер запрашивает каталог брокера через `symbols_get()` и пишет в лог только количество символов, например `mt5 symbol catalog count=1042`. При ошибке запроса каталога адаптер пишет предупреждение и продолжает запуск.
 
 ## Настройки
 

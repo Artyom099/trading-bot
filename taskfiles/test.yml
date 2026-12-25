@@ -1,8 +1,9 @@
 version: "3"
 
 tasks:
-  unit:
-    desc: "Запускает юнит-тесты для всех модулей"
+  go:
+    desc: "Запускает тесты всех Go-модулей"
+    aliases: [unit]
     cmds:
       - |
         ERR=0
@@ -13,3 +14,8 @@ tasks:
           fi
         done
         exit $ERR
+
+  mt5-adapter:
+    desc: "Запускает тесты Python-адаптера MT5"
+    cmds:
+      - python3 -B -m unittest discover -s python/mt5_adapter -v

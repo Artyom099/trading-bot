@@ -243,16 +243,22 @@ class ConnectTest(unittest.TestCase):
         self.assertTrue(terminal.live)
         self.assertEqual(terminal.account(), {"login": 12345, "server": "Broker-Demo", "mode": "real"})
 
-    def test_connect_logs_symbol_catalog(self) -> None:
+    def test_connect_logs_only_symbol_count(self) -> None:
         terminal = Terminal()
         mt5 = fake_mt5()
         symbols_get = mock.Mock(return_value=(SimpleNamespace(name="XAUUSD"), SimpleNamespace(name="GOLD")))
-        with mock.patch.object(mt5, "symbols_get", symbols_get), mock.patch.dict(sys.modules, {"MetaTrader5": mt5}):
-            with self.assertLogs("mt5-adapter", level="INFO") as logs:
-                terminal.connect()
+        with (
+            mock.patch.object(mt5, "symbols_get", symbols_get),
+            mock.patch.dict(sys.modules, {"MetaTrader5": mt5}),
+            self.assertLogs("mt5-adapter", level="INFO") as logs,
+        ):
+            terminal.connect()
 
         symbols_get.assert_called_once_with()
-        self.assertIn("INFO:mt5-adapter:mt5 symbol catalog count=2 symbols=GOLD, XAUUSD", logs.output)
+        self.assertIn("INFO:mt5-adapter:mt5 symbol catalog count=2", logs.output)
+        output = "\n".join(logs.output)
+        self.assertNotIn("GOLD", output)
+        self.assertNotIn("XAUUSD", output)
 
     def test_symbol_catalog_failure_keeps_live_connection(self) -> None:
         for error, message in [(None, "(1, 'error')"), (RuntimeError("IPC failure"), "IPC failure")]:
@@ -260,9 +266,12 @@ class ConnectTest(unittest.TestCase):
                 terminal = Terminal()
                 mt5 = fake_mt5()
                 symbols_get = mock.Mock(return_value=None, side_effect=error)
-                with mock.patch.object(mt5, "symbols_get", symbols_get), mock.patch.dict(sys.modules, {"MetaTrader5": mt5}):
-                    with self.assertLogs("mt5-adapter") as logs:
-                        terminal.connect()
+                with (
+                    mock.patch.object(mt5, "symbols_get", symbols_get),
+                    mock.patch.dict(sys.modules, {"MetaTrader5": mt5}),
+                    self.assertLogs("mt5-adapter") as logs,
+                ):
+                    terminal.connect()
 
                 self.assertTrue(terminal.live)
                 self.assertIn(f"WARNING:mt5-adapter:MetaTrader5.symbols_get() failed: {message}", logs.output)
