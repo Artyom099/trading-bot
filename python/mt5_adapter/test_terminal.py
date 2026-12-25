@@ -243,7 +243,7 @@ class ConnectTest(unittest.TestCase):
         self.assertTrue(terminal.live)
         self.assertEqual(terminal.account(), {"login": 12345, "server": "Broker-Demo", "mode": "real"})
 
-    def test_connect_logs_symbol_catalog(self) -> None:
+    def test_connect_logs_only_symbol_count(self) -> None:
         terminal = Terminal()
         mt5 = fake_mt5()
         symbols_get = mock.Mock(return_value=(SimpleNamespace(name="XAUUSD"), SimpleNamespace(name="GOLD")))
@@ -255,7 +255,10 @@ class ConnectTest(unittest.TestCase):
             terminal.connect()
 
         symbols_get.assert_called_once_with()
-        self.assertIn("INFO:mt5-adapter:mt5 symbol catalog count=2 symbols=GOLD, XAUUSD", logs.output)
+        self.assertIn("INFO:mt5-adapter:mt5 symbol catalog count=2", logs.output)
+        output = "\n".join(logs.output)
+        self.assertNotIn("GOLD", output)
+        self.assertNotIn("XAUUSD", output)
 
     def test_symbol_catalog_failure_keeps_live_connection(self) -> None:
         for error, message in [(None, "(1, 'error')"), (RuntimeError("IPC failure"), "IPC failure")]:

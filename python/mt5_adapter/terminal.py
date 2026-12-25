@@ -131,8 +131,7 @@ class Terminal:
             log.warning("MetaTrader5.symbols_get() failed: %s", mt5.last_error())
             return
 
-        names = sorted(symbol.name for symbol in symbols)
-        log.info("mt5 symbol catalog count=%d symbols=%s", len(names), ", ".join(names))
+        log.info("mt5 symbol catalog count=%d", len(symbols))
 
     def account(self) -> AccountState | None:
         """Текущий счёт терминала. Читается каждый раз: в терминале можно переключить счёт."""
