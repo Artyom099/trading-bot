@@ -52,6 +52,8 @@ func (a *App) initDeps(ctx context.Context) error {
 		}
 	}
 
+	a.diContainer.InitTraderService()
+
 	return nil
 }
 
