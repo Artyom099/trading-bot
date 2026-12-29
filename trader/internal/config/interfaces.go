@@ -30,4 +30,9 @@ type KillSwitchConfig interface {
 type TradeConfig interface {
 	Volumes() model.TPVolumes
 	MaxSignalAge() time.Duration
+	BreakevenAfterTP1() bool
+}
+
+type SQLiteConfig interface {
+	Path() string
 }

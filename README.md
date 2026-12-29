@@ -22,16 +22,28 @@ flowchart LR
 
 В контейнере работает только `trader` (`deploy/compose/docker-compose.yml`). MT5-адаптер в Docker не кладём: пакет `MetaTrader5` работает только на Windows и говорит с `terminal64.exe`, поэтому адаптер запускается нативно на Windows рядом с терминалом. Нужны Docker и [Task](https://taskfile.dev); команды одинаковы на Mac и Windows.
 
-Конфиг берётся из того же `deploy/compose/trader/.env`, что и при нативном запуске. В compose подменяются `MT5_ADAPTER_URL` (на `http://host.docker.internal:8080`) и `KILLSWITCH_STATE_FILE` (файл в томе `trader_data`).
+Конфиг берётся из того же `deploy/compose/trader/.env`, что и при нативном запуске. В compose подменяются `MT5_ADAPTER_URL` (на `http://host.docker.internal:8080`), `KILLSWITCH_STATE_FILE` (на `/data/killswitch.json`) и `TRADER_SQLITE_PATH` (на `/data/trader-operations.sqlite3`). Файлы состояния и SQLite trader размещаются в постоянном томе `trader_data`, подключённом к `/data`.
 
 | Команда             | Что делает                                           |
 | ------------------- | ---------------------------------------------------- |
 | `task docker:up`    | собрать и поднять trader                             |
 | `task docker:logs`  | логи                                                 |
-| `task docker:down`  | остановить (состояние стоп-крана в томе сохраняется) |
+| `task docker:down`  | остановить (том со стоп-краном и SQLite сохраняется) |
 | `task docker:build` | только собрать образ                                 |
 
 Адаптер на Windows: `task run:mt5-adapter`, в его `.env` — `MT5_ADAPTER_HOST=0.0.0.0`, порт 8080 разрешить в файрволе.
+
+## Конфигурация переноса SL после TP1
+
+| Переменная | По умолчанию при нативном запуске | Назначение |
+| ---------- | -------------------------------- | ---------- |
+| `TRADE_BREAKEVEN_AFTER_TP1` | `false` | Настройка переноса SL после закрытия TP1 по TP; читается trader |
+| `TRADER_SQLITE_PATH` | `data/trader-operations.sqlite3` | Отдельный журнал операций trader |
+| `MT5_ADAPTER_SQLITE_PATH` | `data/mt5-adapter-operations.sqlite3` | Отдельный журнал операций адаптера |
+
+Относительный путь trader разрешается от каталога загружаемого `.env` (`deploy/compose/trader/` при запуске через Task); путь адаптера — от каталога `python/mt5_adapter/`, где лежит его `.env`. Абсолютный путь используется напрямую. В Docker путь БД trader задаётся в compose; адаптер хранит свою БД на Windows рядом с MT5. Для путей SQLite нужны имена файлов: `:memory:` и URI `file:` не поддерживаются. БД и служебные файлы SQLite исключены из Git и контекста сборки trader.
+
+Сейчас подготовлена только конфигурация: флаг читается, опрос и перенос SL ещё не подключены. Загрузка настроек не создаёт каталоги или БД. Хранилища и явная первичная инициализация журнала trader реализуются следующими пунктами [плана](docs/features/1-breakeven-after-tp1/implementation-plan.md).
 
 ## Commands
 

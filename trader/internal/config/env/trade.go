@@ -10,10 +10,11 @@ import (
 )
 
 type tradeEnvConfig struct {
-	VolumeTP1    float64       `env:"TRADE_VOLUME_TP1,required"`
-	VolumeTP2    float64       `env:"TRADE_VOLUME_TP2,required"`
-	VolumeTP3    float64       `env:"TRADE_VOLUME_TP3,required"`
-	MaxSignalAge time.Duration `env:"TRADE_MAX_SIGNAL_AGE" envDefault:"60s"`
+	VolumeTP1         float64       `env:"TRADE_VOLUME_TP1,required"`
+	VolumeTP2         float64       `env:"TRADE_VOLUME_TP2,required"`
+	VolumeTP3         float64       `env:"TRADE_VOLUME_TP3,required"`
+	MaxSignalAge      time.Duration `env:"TRADE_MAX_SIGNAL_AGE" envDefault:"60s"`
+	BreakevenAfterTP1 bool          `env:"TRADE_BREAKEVEN_AFTER_TP1" envDefault:"false"`
 }
 
 type tradeConfig struct {
@@ -51,4 +52,8 @@ func (cfg *tradeConfig) Volumes() model.TPVolumes {
 // MaxSignalAge — сообщения старше этого возраста пропускаются. 0 — не фильтровать.
 func (cfg *tradeConfig) MaxSignalAge() time.Duration {
 	return cfg.raw.MaxSignalAge
+}
+
+func (cfg *tradeConfig) BreakevenAfterTP1() bool {
+	return cfg.raw.BreakevenAfterTP1
 }

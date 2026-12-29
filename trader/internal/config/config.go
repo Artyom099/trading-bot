@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 
 	"github.com/joho/godotenv"
 
@@ -16,6 +17,7 @@ type config struct {
 	MT5        MT5Config
 	Trade      TradeConfig
 	KillSwitch KillSwitchConfig
+	SQLite     SQLiteConfig
 }
 
 func Load(path ...string) error {
@@ -49,12 +51,22 @@ func Load(path ...string) error {
 		return err
 	}
 
+	configDir := "."
+	if len(path) > 0 {
+		configDir = filepath.Dir(path[0])
+	}
+	sqliteCfg, err := env.NewSQLiteConfig(configDir)
+	if err != nil {
+		return err
+	}
+
 	appConfig = &config{
 		Logger:     loggerCfg,
 		Telegram:   telegramCfg,
 		MT5:        mt5Cfg,
 		Trade:      tradeCfg,
 		KillSwitch: killSwitchCfg,
+		SQLite:     sqliteCfg,
 	}
 
 	return nil

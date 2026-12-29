@@ -42,3 +42,11 @@ __pycache__/
 # Состояние стоп-крана trader
 deploy/compose/trader/killswitch.json
 deploy/compose/trader/killswitch.json.tmp
+
+# SQLite обоих сервисов: БД и служебные файлы WAL/SHM/rollback journal
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
