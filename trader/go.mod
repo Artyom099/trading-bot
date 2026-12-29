@@ -11,6 +11,7 @@ require (
 	github.com/Artyom099/trading-bot/shared v0.0.0-00010101000000-000000000000
 	github.com/caarlos0/env/v11 v11.4.1
 	github.com/go-telegram/bot v1.27.0
+	github.com/google/uuid v1.6.0
 	github.com/joho/godotenv v1.5.1
 	go.uber.org/zap v1.27.0
 )

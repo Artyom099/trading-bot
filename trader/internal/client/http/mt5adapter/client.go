@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/Artyom099/trading-bot/platform/pkg/logger"
+	"github.com/Artyom099/trading-bot/trader/internal/client/converter"
 	"github.com/Artyom099/trading-bot/trader/internal/model"
 )
 
@@ -30,24 +31,8 @@ func NewClient(baseURL string) *client {
 	}
 }
 
-type orderRequest struct {
-	Side    string  `json:"side"`
-	Symbol  string  `json:"symbol"`
-	Volume  float64 `json:"volume"`
-	SL      float64 `json:"sl,omitempty"`
-	TP      float64 `json:"tp,omitempty"`
-	Comment string  `json:"comment,omitempty"`
-}
-
 func (c *client) OpenOrder(ctx context.Context, signal model.Signal) (err error) {
-	payload, err := json.Marshal(orderRequest{
-		Side:    string(signal.Side),
-		Symbol:  signal.Symbol,
-		Volume:  signal.Volume,
-		SL:      signal.SL,
-		TP:      signal.TP,
-		Comment: signal.Comment,
-	})
+	payload, err := json.Marshal(converter.ToMT5OrderRequest(signal))
 	if err != nil {
 		return err
 	}
