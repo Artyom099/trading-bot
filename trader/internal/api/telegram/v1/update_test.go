@@ -13,8 +13,10 @@ import (
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
-	"github.com/Artyom099/trading-bot/trader/internal/killswitch"
 	"github.com/Artyom099/trading-bot/trader/internal/model"
+	killSwitchRepository "github.com/Artyom099/trading-bot/trader/internal/repository/killswitch"
+	"github.com/Artyom099/trading-bot/trader/internal/service"
+	"github.com/Artyom099/trading-bot/trader/internal/service/killswitch"
 	traderService "github.com/Artyom099/trading-bot/trader/internal/service/trader"
 )
 
@@ -237,12 +239,9 @@ func TestCaptionSignalsKeepTradingRules(t *testing.T) {
 	for _, channel := range []bool{false, true} {
 		for _, tc := range cases {
 			t.Run(tc.name+"/"+map[bool]string{false: "message", true: "channel_post"}[channel], func(t *testing.T) {
-				ks, err := killswitch.New(killswitch.Config{})
-				if err != nil {
-					t.Fatal(err)
-				}
+				ks := newKillSwitch(t)
 				if tc.stopped {
-					if err := ks.Stop(killswitch.ReasonManual); err != nil {
+					if err := ks.Stop(t.Context(), model.KillSwitchReasonManual); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -271,10 +270,7 @@ func TestCaptionSignalsKeepTradingRules(t *testing.T) {
 }
 
 func TestStaleStopAndResumeKeepControlPolicy(t *testing.T) {
-	ks, err := killswitch.New(killswitch.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	ks := newKillSwitch(t)
 	svc := traderService.NewService(&recordingMT5Adapter{}, model.TPVolumes{}, time.Minute, ks, nil)
 	handler := NewAPI(svc, testChatID)
 	client := &replyClient{}
@@ -289,4 +285,16 @@ func TestStaleStopAndResumeKeepControlPolicy(t *testing.T) {
 	if !svc.TradingStatus().Stopped || client.calls != 1 {
 		t.Fatal("stale start resumed trading or sent a reply")
 	}
+}
+
+func newKillSwitch(t *testing.T) service.IKillSwitchService {
+	t.Helper()
+	ks, err := killswitch.NewService(model.KillSwitchConfig{}, killSwitchRepository.NewRepository(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ks.Restore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return ks
 }

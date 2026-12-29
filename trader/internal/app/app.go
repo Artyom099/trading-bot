@@ -80,7 +80,7 @@ func (a *App) initCloser(_ context.Context) error {
 }
 
 func (a *App) initKillSwitch(ctx context.Context) error {
-	err := a.diContainer.InitKillSwitch()
+	err := a.diContainer.InitKillSwitch(ctx)
 	if err != nil {
 		return err
 	}

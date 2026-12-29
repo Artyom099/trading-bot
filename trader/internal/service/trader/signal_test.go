@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Artyom099/trading-bot/trader/internal/killswitch"
 	"github.com/Artyom099/trading-bot/trader/internal/model"
+	killSwitchRepository "github.com/Artyom099/trading-bot/trader/internal/repository/killswitch"
+	def "github.com/Artyom099/trading-bot/trader/internal/service"
+	"github.com/Artyom099/trading-bot/trader/internal/service/killswitch"
 )
 
 var testVolumes = model.TPVolumes{TP1: 0.01, TP2: 0.02, TP3: 0.03}
@@ -22,10 +24,13 @@ func validSignal() model.Signal {
 	}
 }
 
-func newKillSwitch(t *testing.T, cfg killswitch.Config) *killswitch.Switch {
+func newKillSwitch(t *testing.T, cfg model.KillSwitchConfig) def.IKillSwitchService {
 	t.Helper()
-	ks, err := killswitch.New(cfg)
+	ks, err := killswitch.NewService(cfg, killSwitchRepository.NewRepository(""))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ks.Restore(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	return ks
@@ -68,7 +73,7 @@ func TestHandleSignalBuildsTrades(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &mt5AdapterStub{}
-			ks := newKillSwitch(t, killswitch.Config{})
+			ks := newKillSwitch(t, model.KillSwitchConfig{})
 			svc := NewService(adapter, tc.volumes, testMaxAge, ks, nil)
 			if err := svc.HandleSignal(t.Context(), model.ReceivedSignal{Signal: tc.signal, SentAt: time.Now()}); err != nil {
 				t.Fatal(err)
@@ -90,7 +95,7 @@ func TestHandleSignalBuildsTrades(t *testing.T) {
 func TestHandleSignalContinuesAfterOpeningFailure(t *testing.T) {
 	openErr := errors.New("mt5 adapter down")
 	adapter := &mt5AdapterStub{err: openErr}
-	svc := NewService(adapter, testVolumes, testMaxAge, newKillSwitch(t, killswitch.Config{}), nil)
+	svc := NewService(adapter, testVolumes, testMaxAge, newKillSwitch(t, model.KillSwitchConfig{}), nil)
 	err := svc.HandleSignal(t.Context(), model.ReceivedSignal{Signal: validSignal(), SentAt: time.Now()})
 	if !errors.Is(err, openErr) || len(adapter.signals) != 3 {
 		t.Fatalf("opening failure changed processing: err=%v, calls=%d", err, len(adapter.signals))
@@ -101,7 +106,7 @@ func TestHandleSignalAgePolicy(t *testing.T) {
 	for _, maxAge := range []time.Duration{testMaxAge, 0} {
 		t.Run(maxAge.String(), func(t *testing.T) {
 			adapter := &mt5AdapterStub{}
-			ks := newKillSwitch(t, killswitch.Config{})
+			ks := newKillSwitch(t, model.KillSwitchConfig{})
 			svc := NewService(adapter, testVolumes, maxAge, ks, nil)
 			err := svc.HandleSignal(t.Context(), model.ReceivedSignal{Signal: validSignal(), SentAt: time.Now().Add(-24 * time.Hour)})
 			if err != nil {

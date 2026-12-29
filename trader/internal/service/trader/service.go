@@ -5,7 +5,6 @@ import (
 
 	httpClient "github.com/Artyom099/trading-bot/trader/internal/client/http"
 	telegramClient "github.com/Artyom099/trading-bot/trader/internal/client/telegram"
-	"github.com/Artyom099/trading-bot/trader/internal/killswitch"
 	"github.com/Artyom099/trading-bot/trader/internal/model"
 	def "github.com/Artyom099/trading-bot/trader/internal/service"
 )
@@ -16,11 +15,11 @@ type service struct {
 	mt5Adapter   httpClient.IMT5AdapterClient
 	volumes      model.TPVolumes
 	maxSignalAge time.Duration // 0 — фильтр по возрасту выключен
-	killSwitch   *killswitch.Switch
+	killSwitch   def.IKillSwitchService
 	notifier     telegramClient.INotifier // nil — не уведомлять
 }
 
-func NewService(mt5Adapter httpClient.IMT5AdapterClient, volumes model.TPVolumes, maxSignalAge time.Duration, killSwitch *killswitch.Switch, notifier telegramClient.INotifier) *service {
+func NewService(mt5Adapter httpClient.IMT5AdapterClient, volumes model.TPVolumes, maxSignalAge time.Duration, killSwitch def.IKillSwitchService, notifier telegramClient.INotifier) *service {
 	return &service{
 		mt5Adapter:   mt5Adapter,
 		volumes:      volumes,

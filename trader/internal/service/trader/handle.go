@@ -30,7 +30,7 @@ func (s *service) HandleSignal(ctx context.Context, received model.ReceivedSigna
 		return nil
 	}
 
-	allowed, stoppedNow, err := s.killSwitch.AllowSignal()
+	allowed, stoppedNow, err := s.killSwitch.AllowSignal(ctx)
 	if err != nil {
 		logger.Error(ctx, "failed to persist kill switch state", zap.Error(err))
 	}
@@ -69,7 +69,7 @@ func (s *service) HandleSignal(ctx context.Context, received model.ReceivedSigna
 			errs = append(errs, fmt.Errorf("%s: %w", trade.Comment, openErr))
 		}
 
-		stoppedNow, saveErr := s.killSwitch.RecordTradeResult(openErr)
+		stoppedNow, saveErr := s.killSwitch.RecordTradeResult(ctx, openErr)
 		if saveErr != nil {
 			logger.Error(ctx, "failed to persist kill switch state", zap.Error(saveErr))
 		}

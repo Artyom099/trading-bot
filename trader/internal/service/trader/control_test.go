@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Artyom099/trading-bot/trader/internal/killswitch"
 	"github.com/Artyom099/trading-bot/trader/internal/model"
 )
 
@@ -23,13 +22,13 @@ func (n *notifierStub) NotifyAutoStop(_ context.Context, notification model.Auto
 
 func TestTradingControlUsesBusinessState(t *testing.T) {
 	adapter := &mt5AdapterStub{}
-	ks := newKillSwitch(t, killswitch.Config{MaxConsecutiveErrors: 5, MaxSignalsPerDay: 20})
+	ks := newKillSwitch(t, model.KillSwitchConfig{MaxConsecutiveErrors: 5, MaxSignalsPerDay: 20})
 	notifier := &notifierStub{}
 	svc := NewService(adapter, testVolumes, testMaxAge, ks, notifier)
 	if change := svc.ResumeTrading(t.Context(), time.Now()); change.Changed || change.Ignored || change.Status.Stopped {
 		t.Fatalf("running state changed: %+v", change)
 	}
-	if change := svc.StopTrading(t.Context()); !change.Changed || !change.Status.Stopped || change.Status.Reason != killswitch.ReasonManual {
+	if change := svc.StopTrading(t.Context()); !change.Changed || !change.Status.Stopped || change.Status.Reason != model.KillSwitchReasonManual {
 		t.Fatalf("stop result: %+v", change)
 	}
 	if change := svc.StopTrading(t.Context()); change.Changed || !change.Status.Stopped {
@@ -63,7 +62,7 @@ func TestErrorLimitStopsBetweenTargets(t *testing.T) {
 	openErr := errors.New("mt5 adapter down")
 	adapter := &mt5AdapterStub{err: openErr}
 	notifier := &notifierStub{}
-	ks := newKillSwitch(t, killswitch.Config{MaxConsecutiveErrors: 2})
+	ks := newKillSwitch(t, model.KillSwitchConfig{MaxConsecutiveErrors: 2})
 	svc := NewService(adapter, testVolumes, testMaxAge, ks, notifier)
 	err := svc.HandleSignal(t.Context(), model.ReceivedSignal{Signal: validSignal(), SentAt: time.Now()})
 	if !errors.Is(err, openErr) || len(adapter.signals) != 2 || !svc.TradingStatus().Stopped {
@@ -87,7 +86,7 @@ func TestSignalLimitAndNotificationFailure(t *testing.T) {
 	for _, notifyErr := range []error{nil, errors.New("notification unavailable")} {
 		adapter := &mt5AdapterStub{}
 		notifier := &notifierStub{err: notifyErr}
-		ks := newKillSwitch(t, killswitch.Config{MaxSignalsPerDay: 2})
+		ks := newKillSwitch(t, model.KillSwitchConfig{MaxSignalsPerDay: 2})
 		svc := NewService(adapter, testVolumes, testMaxAge, ks, notifier)
 		for i := 0; i < 3; i++ {
 			if err := svc.HandleSignal(t.Context(), model.ReceivedSignal{Signal: validSignal(), SentAt: time.Now()}); err != nil {
@@ -105,7 +104,7 @@ func TestSignalLimitAndNotificationFailure(t *testing.T) {
 }
 
 func TestResumeResetsCountersEvenWhenAlreadyRunning(t *testing.T) {
-	svc := NewService(&mt5AdapterStub{}, testVolumes, testMaxAge, newKillSwitch(t, killswitch.Config{}), nil)
+	svc := NewService(&mt5AdapterStub{}, testVolumes, testMaxAge, newKillSwitch(t, model.KillSwitchConfig{}), nil)
 	_ = svc.HandleSignal(t.Context(), model.ReceivedSignal{Signal: validSignal(), SentAt: time.Now()})
 	change := svc.ResumeTrading(t.Context(), time.Now())
 	if change.Changed || change.Status.SignalsLast24h != 0 {
@@ -114,7 +113,7 @@ func TestResumeResetsCountersEvenWhenAlreadyRunning(t *testing.T) {
 }
 
 func TestResumeWithAgeFilterDisabled(t *testing.T) {
-	ks := newKillSwitch(t, killswitch.Config{})
+	ks := newKillSwitch(t, model.KillSwitchConfig{})
 	svc := NewService(&mt5AdapterStub{}, testVolumes, 0, ks, nil)
 	svc.StopTrading(t.Context())
 	change := svc.ResumeTrading(t.Context(), time.Now().Add(-24*time.Hour))
@@ -124,7 +123,7 @@ func TestResumeWithAgeFilterDisabled(t *testing.T) {
 }
 
 func TestAutoStopWithoutNotifier(t *testing.T) {
-	svc := NewService(&mt5AdapterStub{}, testVolumes, testMaxAge, newKillSwitch(t, killswitch.Config{MaxSignalsPerDay: 1}), nil)
+	svc := NewService(&mt5AdapterStub{}, testVolumes, testMaxAge, newKillSwitch(t, model.KillSwitchConfig{MaxSignalsPerDay: 1}), nil)
 	for i := 0; i < 2; i++ {
 		if err := svc.HandleSignal(t.Context(), model.ReceivedSignal{Signal: validSignal(), SentAt: time.Now()}); err != nil {
 			t.Fatal(err)
