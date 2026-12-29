@@ -2,6 +2,7 @@ package telegram_v1
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -21,11 +22,6 @@ GOLD | ЗОЛОТО | XAUUSD
 #SOFT`
 
 func TestDecode(t *testing.T) {
-	got, err := Decode(example)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
 	want := Signal{
 		Side:   SideSell,
 		Symbol: "GOLD",
@@ -35,8 +31,20 @@ func TestDecode(t *testing.T) {
 		TP3:    4155.05,
 		Entry:  4167.55,
 	}
-	if got != want {
-		t.Fatalf("got %+v, want %+v", got, want)
+	for _, tc := range []struct{ name, text string }{
+		{name: "decimal point", text: example},
+		{name: "decimal comma", text: strings.ReplaceAll(example, ".", ",")},
+		{name: "mixed separators", text: strings.Replace(example, "4175.89", "4175,89", 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Decode(tc.text)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != want {
+				t.Fatalf("got %+v, want %+v", got, want)
+			}
+		})
 	}
 }
 
@@ -73,14 +81,20 @@ GOLD | ЗОЛОТО | XAUUSD
 
 #SOFT`
 
-	got, err := Decode(text)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
 	want := Signal{Side: SideSell, Symbol: "GOLD", SL: 3625.59, TP1: 3612.01, Entry: 3620.16}
-	if got != want {
-		t.Fatalf("got %+v, want %+v", got, want)
+	for _, tc := range []struct{ name, text string }{
+		{name: "decimal point", text: text},
+		{name: "decimal comma", text: strings.ReplaceAll(text, ".", ",")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Decode(tc.text)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != want {
+				t.Fatalf("got %+v, want %+v", got, want)
+			}
+		})
 	}
 }
 
@@ -92,6 +106,7 @@ func TestDecodeTargetNumbering(t *testing.T) {
 		wantTP3          float64
 	}{
 		{name: "explicit TP1 wins over TP", targets: "TP: 1.5\nTP1: 2.5", wantTP1: 2.5},
+		{name: "explicit TP1 with comma wins over TP", targets: "TP: 1,5\nTP1: 2,5", wantTP1: 2.5},
 		{name: "explicit TP1 wins regardless of order", targets: "TP1: 2.5\nTP: 1.5", wantTP1: 2.5},
 		{name: "TP2 and TP3 without TP1 stay as is", targets: "TP2: 2.5\nTP3: 3.5", wantTP2: 2.5, wantTP3: 3.5},
 		{name: "TP is not taken from TP2", targets: "TP2: 2.5", wantTP2: 2.5},

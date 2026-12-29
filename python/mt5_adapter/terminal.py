@@ -85,9 +85,8 @@ class Terminal:
         self._mt5: MT5API | None = None
         self.live = False
         self.allowed_account_mode = allowed_account_mode
-        # ThreadingHTTPServer обрабатывает запросы в разных потоках, а MT5 API
-        # не рассчитан на параллельные вызовы: ордера отправляем строго по одному.
-        self._send_lock = threading.Lock()
+        # Отправка ордера вызывает account() под этой же блокировкой.
+        self._send_lock = threading.RLock()
 
     def connect(self) -> None:
         try:
@@ -135,18 +134,19 @@ class Terminal:
 
     def account(self) -> AccountState | None:
         """Текущий счёт терминала. Читается каждый раз: в терминале можно переключить счёт."""
-        if not self.live or self._mt5 is None:
-            return None
+        with self._send_lock:
+            if not self.live or self._mt5 is None:
+                return None
 
-        info = self._mt5.account_info()
-        if info is None:
-            return None
+            info = self._mt5.account_info()
+            if info is None:
+                return None
 
-        return {
-            "login": info.login,
-            "server": info.server,
-            "mode": account_mode(self._mt5, info.trade_mode),
-        }
+            return {
+                "login": info.login,
+                "server": info.server,
+                "mode": account_mode(self._mt5, info.trade_mode),
+            }
 
     def shutdown(self) -> None:
         if self.live and self._mt5 is not None:

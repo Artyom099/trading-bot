@@ -6,11 +6,16 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
 from typing import Any, ClassVar
+from unittest import mock
 
 from handler import new_handler
-from terminal import AccountState, OrderResult
+from mt5_api import MT5OrderRequest
+from terminal import AccountState, OrderResult, Terminal
+from test_terminal import fake_mt5
 
 
 class StubTerminal:
@@ -46,7 +51,7 @@ class HandlerTest(unittest.TestCase):
         # Ожидаемые исключения пишутся в лог адаптера, в выводе тестов они не нужны.
         logging.getLogger("mt5-adapter").setLevel(logging.CRITICAL)
 
-    def _serve(self, terminal: StubTerminal) -> str:
+    def _serve(self, terminal: StubTerminal | Terminal) -> str:
         server = ThreadingHTTPServer(("127.0.0.1", 0), new_handler(terminal))  # type: ignore[arg-type]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -94,10 +99,88 @@ class HandlerTest(unittest.TestCase):
         self.assertEqual(status, 500)
         self.assertIn("terminal gone", body["error"])
 
+    def test_health_waits_for_order_send(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        terminal.live = True
+        base = self._serve(terminal)
+
+        order_sending = threading.Event()
+        release_order = threading.Event()
+        health_started = threading.Event()
+        read_account = terminal.account
+
+        def hold_order(_request: MT5OrderRequest) -> SimpleNamespace:
+            order_sending.set()
+            if not release_order.wait(timeout=5):
+                raise TimeoutError("test did not release order_send")
+            return SimpleNamespace(retcode=10009, comment="done", order=1, deal=2)
+
+        def account() -> AccountState | None:
+            if order_sending.is_set():
+                health_started.set()
+            return read_account()
+
+        with (
+            mock.patch.object(mt5, "order_send", hold_order),
+            mock.patch.object(mt5, "account_info", wraps=mt5.account_info) as account_info,
+            mock.patch.object(terminal, "account", account),
+            ThreadPoolExecutor(max_workers=2) as executor,
+        ):
+            order = executor.submit(self._request, base + "/v1/orders", self.ORDER)
+            try:
+                self.assertTrue(order_sending.wait(timeout=2))
+                health = executor.submit(self._request, base + "/health")
+                self.assertTrue(health_started.wait(timeout=2))
+                with self.assertRaises(TimeoutError):
+                    health.result(timeout=0.1)
+                account_info.assert_called_once_with()
+            finally:
+                release_order.set()
+
+            self.assertEqual(order.result(timeout=5)[0], 200)
+            status, body = health.result(timeout=5)
+            self.assertEqual(status, 200)
+            self.assertEqual(body["account"], {"login": 12345, "server": "Broker-Demo", "mode": "demo"})
+            self.assertEqual(account_info.call_count, 2)
+
     def test_invalid_body(self) -> None:
         base = self._serve(StubTerminal())
         status, _ = self._request(base + "/v1/orders", {"side": "hold"})
         self.assertEqual(status, 400)
+
+    def test_invalid_order_fields_do_not_reach_terminal(self) -> None:
+        terminal = StubTerminal()
+        base = self._serve(terminal)
+        invalid_fields: dict[str, tuple[Any, ...]] = {
+            "symbol": (123, None, True, "", " \t\n", [], {}),
+            "volume": (None, 0, -0.01),
+        }
+        invalid_numbers = (
+            float("nan"), float("inf"), -float("inf"), "NaN", "Infinity", "-Infinity",
+            "1e400", True, False, "", "bad", [], {}, 10**400,
+        )
+        for field in ("volume", "sl", "tp"):
+            invalid_fields[field] = invalid_fields.get(field, ()) + invalid_numbers
+
+        with mock.patch.object(terminal, "send_order", wraps=terminal.send_order) as send_order:
+            for field, values in invalid_fields.items():
+                for value in values:
+                    with self.subTest(field=field, value=value):
+                        status, body = self._request(base + "/v1/orders", {**self.ORDER, field: value})
+                        self.assertEqual(status, 400)
+                        self.assertIn(field, body["error"])
+                        send_order.assert_not_called()
+
+            # Число в стандартном JSON тоже может переполнить float при разборе.
+            with self.subTest(volume="JSON exponent overflow"):
+                status, body = self._request(
+                    base + "/v1/orders", '{"side":"buy","symbol":"GOLD","volume":1e400}'
+                )
+                self.assertEqual(status, 400)
+                self.assertIn("volume", body["error"])
+                send_order.assert_not_called()
 
     def test_unknown_path(self) -> None:
         base = self._serve(StubTerminal())

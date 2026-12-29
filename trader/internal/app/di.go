@@ -5,7 +5,6 @@ import (
 
 	"github.com/go-telegram/bot"
 
-	httpClient "github.com/Artyom099/trading-bot/trader/internal/client/http"
 	mt5adapter "github.com/Artyom099/trading-bot/trader/internal/client/http/mt5adapter"
 	telegramClient "github.com/Artyom099/trading-bot/trader/internal/client/telegram"
 	"github.com/Artyom099/trading-bot/trader/internal/config"
@@ -15,32 +14,37 @@ import (
 )
 
 type diContainer struct {
-	traderService    service.ITraderService
-	mt5AdapterClient httpClient.IMT5AdapterClient
-	telegramBot      *bot.Bot
-	killSwitch       *killswitch.Switch
+	traderService service.ITraderService
+	telegramBot   *bot.Bot
+	killSwitch    *killswitch.Switch
 }
 
 func NewDiContainer() *diContainer {
 	return &diContainer{}
 }
 
-func (d *diContainer) TraderService() service.ITraderService {
-	if d.traderService == nil {
-		d.traderService = traderService.NewService(
-			d.MT5AdapterClient(),
-			config.AppConfig().Telegram.ChatID(),
-			config.AppConfig().Trade.Volumes(),
-			config.AppConfig().Trade.MaxSignalAge(),
-			d.killSwitch,
-			telegramClient.NewNotifier(d.TelegramBot(), config.AppConfig().Telegram.ChatID()),
-		)
-	}
+// InitTraderService создаёт сервис после инициализации стоп-крана и Telegram-бота.
+func (d *diContainer) InitTraderService() {
+	var (
+		cfg    = config.AppConfig()
+		chatID = cfg.Telegram.ChatID()
+	)
 
+	d.traderService = traderService.NewService(
+		mt5adapter.NewClient(cfg.MT5.AdapterURL()),
+		chatID,
+		cfg.Trade.Volumes(),
+		cfg.Trade.MaxSignalAge(),
+		d.killSwitch,
+		telegramClient.NewNotifier(d.telegramBot, chatID),
+	)
+}
+
+func (d *diContainer) TraderService() service.ITraderService {
 	return d.traderService
 }
 
-// InitKillSwitch читает сохранённое состояние стоп-крана. Вызывать до TraderService().
+// InitKillSwitch читает сохранённое состояние стоп-крана. Вызывать до InitTraderService().
 func (d *diContainer) InitKillSwitch() error {
 	ks, err := killswitch.New(killswitch.Config{
 		MaxConsecutiveErrors: config.AppConfig().KillSwitch.MaxConsecutiveErrors(),
@@ -54,14 +58,6 @@ func (d *diContainer) InitKillSwitch() error {
 	d.killSwitch = ks
 
 	return nil
-}
-
-func (d *diContainer) MT5AdapterClient() httpClient.IMT5AdapterClient {
-	if d.mt5AdapterClient == nil {
-		d.mt5AdapterClient = mt5adapter.NewClient(config.AppConfig().MT5.AdapterURL())
-	}
-
-	return d.mt5AdapterClient
 }
 
 func (d *diContainer) TelegramBot() *bot.Bot {
