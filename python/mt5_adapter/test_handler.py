@@ -150,6 +150,38 @@ class HandlerTest(unittest.TestCase):
         status, _ = self._request(base + "/v1/orders", {"side": "hold"})
         self.assertEqual(status, 400)
 
+    def test_invalid_order_fields_do_not_reach_terminal(self) -> None:
+        terminal = StubTerminal()
+        base = self._serve(terminal)
+        invalid_fields: dict[str, tuple[Any, ...]] = {
+            "symbol": (123, None, True, "", " \t\n", [], {}),
+            "volume": (None, 0, -0.01),
+        }
+        invalid_numbers = (
+            float("nan"), float("inf"), -float("inf"), "NaN", "Infinity", "-Infinity",
+            "1e400", True, False, "", "bad", [], {}, 10**400,
+        )
+        for field in ("volume", "sl", "tp"):
+            invalid_fields[field] = invalid_fields.get(field, ()) + invalid_numbers
+
+        with mock.patch.object(terminal, "send_order", wraps=terminal.send_order) as send_order:
+            for field, values in invalid_fields.items():
+                for value in values:
+                    with self.subTest(field=field, value=value):
+                        status, body = self._request(base + "/v1/orders", {**self.ORDER, field: value})
+                        self.assertEqual(status, 400)
+                        self.assertIn(field, body["error"])
+                        send_order.assert_not_called()
+
+            # Число в стандартном JSON тоже может переполнить float при разборе.
+            with self.subTest(volume="JSON exponent overflow"):
+                status, body = self._request(
+                    base + "/v1/orders", '{"side":"buy","symbol":"GOLD","volume":1e400}'
+                )
+                self.assertEqual(status, 400)
+                self.assertIn("volume", body["error"])
+                send_order.assert_not_called()
+
     def test_unknown_path(self) -> None:
         base = self._serve(StubTerminal())
         status, _ = self._request(base + "/nope")
