@@ -23,9 +23,11 @@ func (a *api) HandleUpdate(ctx context.Context, b *bot.Bot, update *models.Updat
 		logger.Debug(ctx, "no message or channel post found in update")
 		return
 	}
+
 	if msg.Chat.ID != a.chatID {
 		return
 	}
+
 	text := msg.Text
 	if text == "" {
 		text = msg.Caption
@@ -34,16 +36,19 @@ func (a *api) HandleUpdate(ctx context.Context, b *bot.Bot, update *models.Updat
 		logger.Debug(ctx, "no text or caption found in message")
 		return
 	}
+
 	sentAt := time.Unix(int64(msg.Date), 0)
 	// Подпись является источником сигнала, но не команд управления.
 	if msg.Text != "" && a.handleCommand(ctx, b, msg, sentAt) {
 		return
 	}
+
 	in, err := telegramV1.Decode(text)
 	if err != nil {
 		logger.Warn(ctx, "skip telegram message", zap.String("text", text), zap.Error(err))
 		return
 	}
+
 	if err := a.traderService.HandleSignal(ctx, converter.ToModelSignal(in, sentAt)); err != nil {
 		logger.Error(ctx, "failed to handle trading signal", zap.Error(err))
 	}
@@ -61,11 +66,13 @@ func (a *api) handleCommand(ctx context.Context, b *bot.Bot, msg *models.Message
 	default:
 		return false
 	}
+
 	if reply != "" {
 		if _, err := b.SendMessage(ctx, &bot.SendMessageParams{ChatID: msg.Chat.ID, Text: reply}); err != nil {
 			logger.Error(ctx, "failed to send command reply", zap.Error(err))
 		}
 	}
+
 	return true
 }
 
@@ -74,6 +81,7 @@ func parseCommand(text string) string {
 	if len(fields) == 0 || !strings.HasPrefix(fields[0], "/") {
 		return ""
 	}
+
 	command, _, _ := strings.Cut(strings.ToLower(fields[0]), "@")
 	return command
 }
