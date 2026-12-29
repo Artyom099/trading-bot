@@ -1,8 +1,12 @@
 package telegram
 
-import "context"
+import (
+	"context"
+
+	"github.com/Artyom099/trading-bot/trader/internal/model"
+)
 
 // INotifier — отправка служебных сообщений в рабочий Telegram-чат.
 type INotifier interface {
-	Notify(ctx context.Context, text string) error
+	NotifyAutoStop(ctx context.Context, notification model.AutoStopNotification) error
 }

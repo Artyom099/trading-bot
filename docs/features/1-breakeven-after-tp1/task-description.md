@@ -66,7 +66,7 @@
 ## Набросок решения
 
 1. **Связать позиции сигнала.** При отправке ордеров передавать `magic = message_id * 10 + номер цели` (trader → адаптер → `order_send`).
-   Путь `message_id` по коду: `msg.ID` в `handleTelegramUpdate` ([app.go](../../../trader/internal/app/app.go)) → новый параметр `HandleMessage` (сейчас `(ctx, chatID, text, sentAt)`) → поле в `model.Signal` → поле `magic` в запросе к адаптеру (`orderRequest` в клиенте `mt5adapter`) → `parse_order` и `order_send` в адаптере (`magic` в запросе MT5). Номер цели (1–3) берётся из `buildTrades`.
+   Путь `message_id` по коду при реализации: `msg.ID` в `HandleUpdate` ([update.go](../../../trader/internal/api/telegram/v1/update.go)) → новое поле `MessageID` в `model.ReceivedSignal` → `HandleSignal` → вычисление `magic` для каждой цели → поле `Magic` в HTTP-модели `OrderRequest` клиента `mt5adapter` → `parse_order` и `order_send` в адаптере (`magic` в запросе MT5). Номер цели (1–3) берётся из `buildTrades`. Сейчас `ReceivedSignal` содержит только разобранный сигнал и время; передача ID и вычисление `magic` относятся к пункту 23 плана.
 2. **Адаптер предоставляет [HTTP-эндпоинты для работы с MT5](#http-контракт).** Для изменения SL адаптер использует `TRADE_ACTION_SLTP` и сохраняет текущий TP. В `GET /health` добавляются `account.margin_mode` и `storage_id`.
 3. **Trader: следить за позициями.** Периодически опрашивать адаптер. Если позиция tp1 сигнала закрыта по TP, передвинуть SL оставшихся позиций этого сигнала на их цену входа. Закрытие по SL стоп не переносит.
 

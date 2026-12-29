@@ -23,7 +23,8 @@ func NewDiContainer() *diContainer {
 	return &diContainer{}
 }
 
-// InitTraderService создаёт сервис после инициализации стоп-крана и Telegram-бота.
+// InitTraderService создаёт сервис после инициализации стоп-крана;
+// TelegramBot() обеспечивает готовность бота для уведомлений.
 func (d *diContainer) InitTraderService() {
 	var (
 		cfg    = config.AppConfig()
@@ -32,11 +33,10 @@ func (d *diContainer) InitTraderService() {
 
 	d.traderService = traderService.NewService(
 		mt5adapter.NewClient(cfg.MT5.AdapterURL()),
-		chatID,
 		cfg.Trade.Volumes(),
 		cfg.Trade.MaxSignalAge(),
 		d.killSwitch,
-		telegramClient.NewNotifier(d.telegramBot, chatID),
+		telegramClient.NewNotifier(d.TelegramBot(), chatID),
 	)
 }
 
