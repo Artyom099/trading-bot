@@ -41,7 +41,7 @@ class StubTerminal:
             raise self.error
         return {"login": 1, "server": "Broker-Demo", "mode": "demo"}
 
-    def send_order(self, *args: Any) -> OrderResult:
+    def send_order(self, *args: Any, **kwargs: Any) -> OrderResult:
         if self.error:
             raise self.error
         return self.result
@@ -62,7 +62,7 @@ class HandlerTest(unittest.TestCase):
 
         return f"http://127.0.0.1:{server.server_address[1]}"
 
-    def _request(self, url: str, body: dict | str | None = None) -> tuple[int, dict]:
+    def _request(self, url: str, body: dict[str, Any] | str | None = None) -> tuple[int, dict[str, Any]]:
         data = None
         if body is not None:
             data = (body if isinstance(body, str) else json.dumps(body)).encode()
@@ -80,6 +80,48 @@ class HandlerTest(unittest.TestCase):
         base = self._serve(StubTerminal())
         status, body = self._request(base + "/v1/orders", self.ORDER)
         self.assertEqual((status, body["ok"]), (200, True))
+
+    def test_order_magic_reaches_mt5_and_omission_keeps_legacy_default(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        terminal.live = True
+        base = self._serve(terminal)
+        for fields, expected in (
+            ({}, 20261005), ({"magic": 1}, 1), ({"magic": 5001}, 5001),
+            ({"magic": 2**53 + 1}, 2**53 + 1), ({"magic": 2**63 - 1}, 2**63 - 1),
+        ):
+            with self.subTest(fields=fields):
+                before = len(mt5.sent)
+                status, body = self._request(base + "/v1/orders", {**self.ORDER, **fields})
+                self.assertEqual((status, body["ok"]), (200, True))
+                self.assertEqual(len(mt5.sent), before + 1)
+                self.assertIs(type(mt5.sent[-1]["magic"]), int)
+                self.assertEqual(mt5.sent[-1]["magic"], expected)
+
+    def test_invalid_magic_is_rejected_before_terminal_in_live_and_dry_run(self) -> None:
+        mt5 = fake_mt5()
+        for live in (True, False):
+            terminal = Terminal()
+            terminal._mt5 = mt5
+            terminal.live = live
+            base = self._serve(terminal)
+            with mock.patch.object(terminal, "send_order", wraps=terminal.send_order) as send_order:
+                for magic in (None, True, False, "5001", "", 1.0, 1.5, float("nan"), float("inf"),
+                              0, -1, 2**63, 10**400, [], {}):
+                    with self.subTest(live=live, magic=magic):
+                        status, body = self._request(base + "/v1/orders", {**self.ORDER, "magic": magic})
+                        self.assertEqual(status, 400)
+                        self.assertEqual(body["code"], "invalid_request")
+                        self.assertIn("magic", body["error"])
+                # Экспоненциальная запись разбирается JSON-декодером как float.
+                status, body = self._request(
+                    base + "/v1/orders", '{"side":"buy","symbol":"GOLD","volume":0.01,"magic":1e3}'
+                )
+                self.assertEqual(status, 400)
+                self.assertEqual(body["code"], "invalid_request")
+                send_order.assert_not_called()
+            self.assertEqual(mt5.sent, [])
 
     def test_order_rejected_by_terminal(self) -> None:
         base = self._serve(StubTerminal(result={"ok": False, "error": "unknown symbol GOLD"}))

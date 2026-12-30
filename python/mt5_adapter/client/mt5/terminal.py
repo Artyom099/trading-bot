@@ -6,6 +6,7 @@ from importlib import import_module
 from typing import Literal, TypedDict, cast
 
 from mt5_adapter.client.mt5.model import MT5API, MT5OrderRequest
+from mt5_adapter.model.order import DEFAULT_MAGIC
 
 log = logging.getLogger("mt5-adapter")
 
@@ -152,17 +153,21 @@ class Terminal:
         if self.live and self._mt5 is not None:
             self._mt5.shutdown()
 
-    def send_order(self, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str = "") -> OrderResult:
+    def send_order(
+        self, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str = "", *, magic: int = DEFAULT_MAGIC
+    ) -> OrderResult:
         mt5 = self._mt5
         if not self.live or mt5 is None:
-            log.info("dry-run %s %s volume=%s sl=%s tp=%s comment=%s", side, symbol, volume, sl, tp, comment)
+            log.info(
+                "dry-run %s %s volume=%s sl=%s tp=%s comment=%s magic=%s", side, symbol, volume, sl, tp, comment, magic,
+            )
             return {"ok": True, "mode": "dry-run"}
 
         with self._send_lock:
-            return self._send_live(mt5, side, symbol, volume, sl, tp, comment)
+            return self._send_live(mt5, side, symbol, volume, sl, tp, comment, magic)
 
     def _send_live(
-        self, mt5: MT5API, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str
+        self, mt5: MT5API, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str, magic: int
     ) -> _OrderError | _LiveOrderResult:
         account = self.account()
         if account is None:
@@ -197,7 +202,7 @@ class Terminal:
             "type": order_type,
             "price": price,
             "deviation": 20,
-            "magic": 20261005,
+            "magic": magic,
             "comment": order_comment(comment),
             "type_time": mt5.ORDER_TIME_GTC,
             "type_filling": pick_filling_mode(mt5, info.filling_mode),

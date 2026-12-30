@@ -21,6 +21,22 @@ class ParseOrderTest(unittest.TestCase):
             got,
             Order(side="sell", symbol="XAUUSD", volume=0.01, sl=4175.89, tp=4163.38),
         )
+        self.assertEqual(got.magic, 20261005)
+
+    def test_magic_accepts_positive_int64_without_precision_loss(self) -> None:
+        body = {"side": "buy", "symbol": "XAUUSD", "volume": 0.01}
+        for magic in (1, 5001, 2**53 + 1, 2**63 - 1):
+            with self.subTest(magic=magic):
+                got = parse_order({**body, "magic": magic})
+                self.assertIs(type(got.magic), int)
+                self.assertEqual(got.magic, magic)
+
+    def test_magic_rejects_wrong_types_and_values_outside_positive_int64(self) -> None:
+        body = {"side": "buy", "symbol": "XAUUSD", "volume": 0.01}
+        for magic in (None, True, False, "5001", "", 1.0, 1.5, float("nan"), float("inf"),
+                      0, -1, 2**63, 10**400, [], {}):
+            with self.subTest(magic=magic), self.assertRaisesRegex(ValueError, "magic"):
+                parse_order({**body, "magic": magic})
 
     def test_optional_sl_tp_default_zero(self) -> None:
         got = parse_order({"side": "buy", "symbol": "EURUSD", "volume": 0.1})

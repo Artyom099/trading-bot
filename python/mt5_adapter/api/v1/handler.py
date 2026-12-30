@@ -42,7 +42,7 @@ def new_handler(service: TradingService) -> type[BaseHTTPRequestHandler]:
                 body = json.loads(self.rfile.read(length))
                 order = parse_order(body)
             except (KeyError, TypeError, ValueError, json.JSONDecodeError) as err:
-                self._json(400, {"error": f"invalid body: {err}"})
+                self._json(400, {"code": "invalid_request", "error": f"invalid body: {err}"})
                 return
 
             try:

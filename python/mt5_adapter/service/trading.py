@@ -16,7 +16,9 @@ class TradingService:
         )
 
     def open_order(self, order: Order) -> OrderResult:
-        result = self._terminal.send_order(order.side, order.symbol, order.volume, order.sl, order.tp, order.comment)
+        result = self._terminal.send_order(
+            order.side, order.symbol, order.volume, order.sl, order.tp, order.comment, magic=order.magic,
+        )
         return OrderResult(
             ok=result["ok"], 
             mode=result.get("mode"), 

@@ -38,7 +38,7 @@ def fake_mt5(
         sent.append(request)
         if send_result == "ok":
             return SimpleNamespace(retcode=10009, comment="done", order=1, deal=2)
-        return send_result  # type: ignore[return-value]
+        return cast(SimpleNamespace | None, send_result)
 
     mt5 = SimpleNamespace(
         ORDER_FILLING_FOK=0,
@@ -65,7 +65,7 @@ def fake_mt5(
         last_error=lambda: (1, "error"),
         sent=sent,
     )
-    return cast(FakeMT5, mt5)
+    return cast(FakeMT5, cast(object, mt5))
 
 
 class PickFillingModeTest(unittest.TestCase):
@@ -164,6 +164,7 @@ class SendOrderRequestTest(unittest.TestCase):
         self.assertEqual(req["price"], 101.0)
         self.assertEqual((req.get("sl"), req.get("tp")), (90.0, 110.0))
         self.assertEqual((req["symbol"], req["volume"]), ("XAUUSD", 0.01))
+        self.assertEqual(req["magic"], 20261005)
 
     def test_sell_uses_bid(self) -> None:
         req = self._request("sell", 110.0, 90.0)
