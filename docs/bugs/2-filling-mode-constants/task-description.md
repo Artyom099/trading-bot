@@ -18,11 +18,11 @@ AttributeError: module 'MetaTrader5' has no attribute 'SYMBOL_FILLING_IOC'
 
 ## Причина
 
-Функция `pick_filling_mode` ([terminal.py](../../../python/mt5_adapter/terminal.py)) выбирает режим исполнения ордера по маске `symbol_info().filling_mode` и сверяет её с `mt5.SYMBOL_FILLING_FOK` и `mt5.SYMBOL_FILLING_IOC`. В официальном Python-пакете `MetaTrader5` этих констант нет: они определены в MQL5 (`SYMBOL_FILLING_FOK = 1`, `SYMBOL_FILLING_IOC = 2`), а Python-пакет экспортирует только `ORDER_FILLING_FOK`, `ORDER_FILLING_IOC`, `ORDER_FILLING_RETURN`.
+Функция `pick_filling_mode` ([terminal.py](../../../python/mt5_adapter/client/mt5/terminal.py)) выбирает режим исполнения ордера по маске `symbol_info().filling_mode` и сверяет её с `mt5.SYMBOL_FILLING_FOK` и `mt5.SYMBOL_FILLING_IOC`. В официальном Python-пакете `MetaTrader5` этих констант нет: они определены в MQL5 (`SYMBOL_FILLING_FOK = 1`, `SYMBOL_FILLING_IOC = 2`), а Python-пакет экспортирует только `ORDER_FILLING_FOK`, `ORDER_FILLING_IOC`, `ORDER_FILLING_RETURN`.
 
 Тесты прошли, потому что фейковый `mt5` в `test_terminal.py` сам определяет `SYMBOL_FILLING_FOK/IOC`, то есть маскирует отсутствие констант у настоящего пакета. Риск был записан в `docs/todo.md` («константы режимов исполнения (`FOK=1`, `IOC=2`) проверены только на фейковом `mt5`»).
 
-Вторая проблема, из-за которой сбой выглядит хуже, чем есть: `do_POST` в [handler.py](../../../python/mt5_adapter/handler.py) не перехватывает неожиданные исключения. `ThreadingHTTPServer` печатает traceback и закрывает соединение без ответа, вместо JSON-ошибки со статусом `502`.
+Вторая проблема, из-за которой сбой выглядит хуже, чем есть: `do_POST` в [handler.py](../../../python/mt5_adapter/api/v1/handler.py) не перехватывает неожиданные исключения. `ThreadingHTTPServer` печатает traceback и закрывает соединение без ответа, вместо JSON-ошибки со статусом `502`.
 
 ## Влияние
 
@@ -61,9 +61,9 @@ SYMBOL_FILLING_IOC = 2
 
 ## Что нужно для реализации
 
-- `python/mt5_adapter/terminal.py`: константы масок, `pick_filling_mode` использует их.
-- `python/mt5_adapter/handler.py`: перехват исключений в `do_POST` (и `do_GET`).
-- `python/mt5_adapter/test_terminal.py`: фейк без `SYMBOL_FILLING_*`.
+- `python/mt5_adapter/client/mt5/terminal.py`: константы масок, `pick_filling_mode` использует их.
+- `python/mt5_adapter/api/v1/handler.py`: перехват исключений в `do_POST` (и `do_GET`).
+- `python/mt5_adapter/tests/test_terminal.py`: фейк без `SYMBOL_FILLING_*`.
 - Тест обработчика (сейчас тестов `handler.py` нет, см. `docs/todo.md`).
 - Проверка на живом терминале: тестовый ордер на **демо-счёте** (см. предупреждение ниже).
 

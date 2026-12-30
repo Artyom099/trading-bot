@@ -4,7 +4,6 @@ from functools import cached_property
 from pathlib import Path
 from types import UnionType
 from typing import (
-    TYPE_CHECKING,
     ClassVar,
     Literal,
     NotRequired,
@@ -17,10 +16,7 @@ from typing import (
     is_typeddict,
 )
 
-if TYPE_CHECKING:
-    from python.mt5_adapter import contracts
-else:
-    import contracts
+from mt5_adapter.api import model as contracts
 
 
 class _TypedDictClass(Protocol):
@@ -34,7 +30,7 @@ def _is_typed_dict(annotation: object) -> TypeGuard[type[_TypedDictClass]]:
 class ContractTests(unittest.TestCase):
     @cached_property
     def examples(self) -> dict[str, dict[str, object]]:
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         return cast(
             dict[str, dict[str, object]],
             json.loads((root / "docs/features/1-breakeven-after-tp1/examples.json").read_text()),
@@ -105,7 +101,7 @@ class ContractTests(unittest.TestCase):
     def test_shared_examples_match_specification(self) -> None:
         import re
 
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         specification = (root / "docs/features/1-breakeven-after-tp1/task-description.md").read_text()
         blocks = re.findall(r"```json\n([\s\S]*?)\n```", specification)
         self.assertEqual(list(self.examples.values()), [json.loads(block) for block in blocks])

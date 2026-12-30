@@ -1,18 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from math import isfinite
 from typing import Any
 
-
-@dataclass(frozen=True)
-class Order:
-    side: str
-    symbol: str
-    volume: float
-    sl: float
-    tp: float
-    comment: str = ""
+from mt5_adapter.model.order import Order
 
 
 def _finite_number(value: Any, field: str) -> float:
@@ -28,7 +19,7 @@ def _finite_number(value: Any, field: str) -> float:
     return number
 
 
-def parse_order(body: dict) -> Order:
+def parse_order(body: dict[str, Any]) -> Order:
     side = body["side"]
     symbol = body["symbol"]
     if side not in ("buy", "sell"):

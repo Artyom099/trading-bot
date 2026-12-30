@@ -1,36 +1,23 @@
-"""Модели HTTP-контракта без обработчиков, валидации и обращений к MT5/SQLite."""
+"""Модели HTTP-контракта, включая ещё не подключённые эндпоинты."""
 
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, NotRequired, TypedDict
 from uuid import UUID
 
-Side = Literal["buy", "sell"]
-AccountMode = Literal["demo", "real", "contest"]
-AllowedAccountMode = Literal["demo", "real"]
-MarginMode = Literal["hedging", "netting", "exchange"]
-ExecutionMode = Literal["live", "dry-run"]
-OrderOutcome = Literal["filled", "partial", "rejected", "unknown", "dry_run"]
-OperationStatus = Literal["pending", "succeeded", "failed", "unknown"]
-DealEntry = Literal["in", "out", "inout", "out_by"]
-DealType = Literal[
-    "buy", "sell", "balance", "credit", "charge", "correction", "bonus",
-    "commission", "commission_daily", "commission_monthly",
-    "commission_agent_daily", "commission_agent_monthly", "interest",
-    "buy_canceled", "sell_canceled", "dividend", "dividend_franked", "tax",
-]
-DealReason = Literal[
-    "client", "mobile", "web", "expert", "sl", "tp", "so", "rollover",
-    "vmargin", "split", "corporate_action",
-]
-ErrorCode = Literal[
-    "invalid_request", "account_mode_not_allowed", "position_closed",
-    "position_not_found", "operation_not_found", "unknown_symbol",
-    "account_changed", "sl_changed", "operation_pending", "operation_unknown",
-    "operation_conflict", "storage_changed", "unsupported_filling_mode",
-    "mt5_rejected", "execution_unknown", "internal_error", "mt5_unavailable",
-    "operation_interrupted",
-]
+from mt5_adapter.model.enums import (
+    AccountMode,
+    AllowedAccountMode,
+    DealEntry,
+    DealReason,
+    DealType,
+    ErrorCode,
+    ExecutionMode,
+    MarginMode,
+    OperationStatus,
+    OrderOutcome,
+    Side,
+)
 
 
 class Account(TypedDict):
@@ -161,25 +148,3 @@ class ErrorResponse(TypedDict):
     storage_id: NotRequired[str]
 
 
-@dataclass(frozen=True)
-class SLChangeParameters:
-    """Разобранные параметры операции, включая тикет из пути PATCH."""
-
-    operation_id: UUID
-    storage_id: UUID
-    server: str
-    login: int
-    ticket: int
-    expected_position_id: int
-    sl: float
-    expected_sl: float
-
-
-@dataclass(frozen=True)
-class SLOperation:
-    """Запись реестра адаптера; HTTP-статус относится к исходному PATCH."""
-
-    parameters: SLChangeParameters
-    state: OperationState
-    mt5_call_started: bool = False
-    http_status: int | None = None

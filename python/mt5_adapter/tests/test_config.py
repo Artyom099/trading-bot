@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from config import load_config
+from mt5_adapter.config.env import load_config
 
 
 class ConfigTest(unittest.TestCase):

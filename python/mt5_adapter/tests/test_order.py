@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import unittest
 
-from order import Order, parse_order
+from mt5_adapter.api.converter.order import parse_order
+from mt5_adapter.model.order import Order
 
 
 class ParseOrderTest(unittest.TestCase):

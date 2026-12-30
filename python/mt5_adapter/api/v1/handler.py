@@ -6,13 +6,14 @@ from collections.abc import Mapping
 from http.server import BaseHTTPRequestHandler
 from typing import Any
 
-from order import parse_order
-from terminal import Terminal
+from mt5_adapter.api.converter.order import parse_order
+from mt5_adapter.api.converter.trading import to_health_response, to_order_response
+from mt5_adapter.service.trading import TradingService
 
 log = logging.getLogger("mt5-adapter")
 
 
-def new_handler(terminal: Terminal) -> type[BaseHTTPRequestHandler]:
+def new_handler(service: TradingService) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
             log.info("%s - %s", self.address_string(), format % args)
@@ -22,12 +23,7 @@ def new_handler(terminal: Terminal) -> type[BaseHTTPRequestHandler]:
                 self._json(404, {"error": "not found"})
                 return
             try:
-                payload = {
-                    "status": "ok",
-                    "live": terminal.live,
-                    "account": terminal.account(),
-                    "allowed_account_mode": terminal.allowed_account_mode,
-                }
+                payload = to_health_response(service.health())
             except Exception as err:
                 # Ошибка терминала должна возвращаться клиенту в HTTP-ответе.
                 log.exception("health check failed")
@@ -50,15 +46,15 @@ def new_handler(terminal: Terminal) -> type[BaseHTTPRequestHandler]:
                 return
 
             try:
-                result = terminal.send_order(order.side, order.symbol, order.volume, order.sl, order.tp, order.comment)
+                result = service.open_order(order)
             except Exception as err:
                 # Trader получает причину ошибки в HTTP-ответе.
                 log.exception("send_order failed")
                 self._json(502, {"ok": False, "error": f"internal error: {err}"})
                 return
 
-            status = 200 if result["ok"] else 502
-            self._json(status, result)
+            status = 200 if result.ok else 502
+            self._json(status, to_order_response(result))
 
         def _json(self, status: int, payload: Mapping[str, object]) -> None:
             body = json.dumps(dict[str, object](payload)).encode()

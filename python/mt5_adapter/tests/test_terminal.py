@@ -8,8 +8,13 @@ from types import SimpleNamespace
 from typing import Protocol, cast
 from unittest import mock
 
-from mt5_api import MT5API, MT5OrderRequest
-from terminal import OrderResult, Terminal, order_comment, pick_filling_mode
+from mt5_adapter.client.mt5.model import MT5API, MT5OrderRequest
+from mt5_adapter.client.mt5.terminal import (
+    OrderResult,
+    Terminal,
+    order_comment,
+    pick_filling_mode,
+)
 
 
 class FakeMT5(MT5API, Protocol):

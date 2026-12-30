@@ -18,4 +18,4 @@ tasks:
   mt5-adapter:
     desc: "Запускает тесты Python-адаптера MT5"
     cmds:
-      - python3 -B -m unittest discover -s python/mt5_adapter -v
+      - python3 -B -m unittest discover -s python/mt5_adapter/tests -t python -v

@@ -9,13 +9,14 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 from unittest import mock
 
-from handler import new_handler
-from mt5_api import MT5OrderRequest
-from terminal import AccountState, OrderResult, Terminal
-from test_terminal import fake_mt5
+from mt5_adapter.api.v1.handler import new_handler
+from mt5_adapter.client.mt5.model import MT5OrderRequest
+from mt5_adapter.client.mt5.terminal import AccountState, OrderResult, Terminal
+from mt5_adapter.service.trading import TradingService
+from mt5_adapter.tests.test_terminal import fake_mt5
 
 
 class StubTerminal:
@@ -52,7 +53,7 @@ class HandlerTest(unittest.TestCase):
         logging.getLogger("mt5-adapter").setLevel(logging.CRITICAL)
 
     def _serve(self, terminal: StubTerminal | Terminal) -> str:
-        server = ThreadingHTTPServer(("127.0.0.1", 0), new_handler(terminal))  # type: ignore[arg-type]
+        server = ThreadingHTTPServer(("127.0.0.1", 0), new_handler(TradingService(cast(Terminal, terminal))))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)

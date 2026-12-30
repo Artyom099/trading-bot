@@ -1,33 +1,7 @@
-"""HTTP adapter: trader -> MetaTrader 5. Live orders need Windows + a running MT5 terminal."""
+"""Совместимый запуск: python python/mt5_adapter/app.py."""
 
-from __future__ import annotations
-
-import logging
-from http.server import ThreadingHTTPServer
-
-from config import load_config
-from handler import new_handler
-from terminal import Terminal
-
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-log = logging.getLogger("mt5-adapter")
-
-
-def main() -> None:
-    config = load_config()
-    terminal = Terminal(config.allowed_account_mode)
-    terminal.connect()
-
-    server = ThreadingHTTPServer((config.host, config.port), new_handler(terminal))
-    log.info("mt5 adapter listening on http://%s:%s live=%s", config.host, config.port, terminal.live)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
-        terminal.shutdown()
-
+import runpy
+from pathlib import Path
 
 if __name__ == "__main__":
-    main()
+    runpy.run_path(str(Path(__file__).with_name("main.py")), run_name="__main__")

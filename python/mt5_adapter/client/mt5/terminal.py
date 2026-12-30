@@ -5,7 +5,7 @@ import threading
 from importlib import import_module
 from typing import Literal, TypedDict, cast
 
-from mt5_api import MT5API, MT5OrderRequest
+from mt5_adapter.client.mt5.model import MT5API, MT5OrderRequest
 
 log = logging.getLogger("mt5-adapter")
 
@@ -90,7 +90,7 @@ class Terminal:
 
     def connect(self) -> None:
         try:
-            mt5 = cast(MT5API, import_module("MetaTrader5"))
+            mt5 = cast(MT5API, cast(object, import_module("MetaTrader5")))
         except ImportError:
             log.warning("MetaTrader5 is not installed, running in dry-run")
             return
