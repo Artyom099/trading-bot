@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from mt5_adapter.model.enums import ErrorCode, OrderOutcome
+
 
 @dataclass(frozen=True)
 class Account:
@@ -24,3 +26,5 @@ class OrderResult:
     comment: str | None = None
     order: int | None = None
     deal: int | None = None
+    outcome: OrderOutcome | None = None
+    code: ErrorCode | None = None

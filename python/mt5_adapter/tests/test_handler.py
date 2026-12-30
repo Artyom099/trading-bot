@@ -99,6 +99,72 @@ class HandlerTest(unittest.TestCase):
                 self.assertIs(type(mt5.sent[-1]["magic"]), int)
                 self.assertEqual(mt5.sent[-1]["magic"], expected)
 
+    def test_filling_policy_for_execution_modes_and_old_or_new_requests(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        terminal.live = True
+        base = self._serve(terminal)
+        cases = (
+            (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1),
+            (2, 0, None), (2, 4, None), (2, 1, 0), (2, 2, 1), (2, 3, 1),
+            (3, 0, None), (3, 1, 0), (3, 2, 1), (3, 3, 1), (99, 3, None), (-1, 2, None),
+        )
+        for execution_mode, mask, expected in cases:
+            for fields in ({}, {"magic": 5001}):
+                with (self.subTest(execution_mode=execution_mode, mask=mask, fields=fields),
+                      mock.patch.object(mt5, "symbol_info", return_value=SimpleNamespace(
+                          trade_exemode=execution_mode, filling_mode=mask,
+                      ))):
+                    before = len(mt5.sent)
+                    status, body = self._request(base + "/v1/orders", {**self.ORDER, **fields})
+                    if expected is None:
+                        self.assertEqual(status, 422)
+                        self.assertEqual(body["ok"], False)
+                        self.assertEqual(body["mode"], "live")
+                        self.assertEqual(body["outcome"], "rejected")
+                        self.assertEqual(body["code"], "unsupported_filling_mode")
+                        self.assertIn(f"trade_exemode={execution_mode}", body["error"])
+                        self.assertIn(f"filling_mode={mask}", body["error"])
+                        self.assertEqual(len(mt5.sent), before)
+                    else:
+                        self.assertEqual((status, body["ok"]), (200, True))
+                        self.assertEqual(len(mt5.sent), before + 1)
+                        self.assertEqual(mt5.sent[-1]["type_filling"], expected)
+                        self.assertNotEqual(mt5.sent[-1]["type_filling"], mt5.ORDER_FILLING_RETURN)
+
+    def test_unavailable_symbol_settings_are_not_unsupported_filling_mode(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        terminal.live = True
+        base = self._serve(terminal)
+        for info in (None, SimpleNamespace(filling_mode=2), SimpleNamespace(trade_exemode=2), RuntimeError("IPC failure")):
+            with (self.subTest(info=info), mock.patch.object(mt5, "symbol_info") as symbol_info):
+                if isinstance(info, Exception):
+                    symbol_info.side_effect = info
+                else:
+                    symbol_info.return_value = info
+                status, body = self._request(base + "/v1/orders", self.ORDER)
+                self.assertEqual(status, 503)
+                self.assertEqual(body["ok"], False)
+                self.assertEqual(body["outcome"], "rejected")
+                self.assertEqual(body["code"], "mt5_unavailable")
+                self.assertTrue(body["error"])
+                self.assertEqual(mt5.sent, [])
+
+    def test_dry_run_does_not_read_execution_settings(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        base = self._serve(terminal)
+        with mock.patch.object(mt5, "symbol_info", side_effect=RuntimeError("must not read")) as symbol_info:
+            for fields in ({}, {"magic": 5001}):
+                status, body = self._request(base + "/v1/orders", {**self.ORDER, **fields})
+                self.assertEqual((status, body["ok"], body["mode"]), (200, True, "dry-run"))
+            symbol_info.assert_not_called()
+        self.assertEqual(mt5.sent, [])
+
     def test_invalid_magic_is_rejected_before_terminal_in_live_and_dry_run(self) -> None:
         mt5 = fake_mt5()
         for live in (True, False):

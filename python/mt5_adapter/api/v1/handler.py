@@ -53,7 +53,12 @@ def new_handler(service: TradingService) -> type[BaseHTTPRequestHandler]:
                 self._json(502, {"ok": False, "error": f"internal error: {err}"})
                 return
 
-            status = 200 if result.ok else 502
+            if result.code == "unsupported_filling_mode":
+                status = 422
+            elif result.code == "mt5_unavailable":
+                status = 503
+            else:
+                status = 200 if result.ok else 502
             self._json(status, to_order_response(result))
 
         def _json(self, status: int, payload: Mapping[str, object]) -> None:

@@ -33,7 +33,7 @@ func (d *Decimal) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &number); err != nil {
 		return fmt.Errorf("decode decimal: %w", err)
 	}
-	*d = Decimal(number)
 
+	*d = Decimal(number)
 	return nil
 }

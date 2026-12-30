@@ -3,9 +3,10 @@ from __future__ import annotations
 import logging
 import threading
 from importlib import import_module
-from typing import Literal, TypedDict, cast
+from typing import Literal, NotRequired, TypedDict, cast
 
 from mt5_adapter.client.mt5.model import MT5API, MT5OrderRequest
+from mt5_adapter.model.enums import ErrorCode, OrderOutcome
 from mt5_adapter.model.order import DEFAULT_MAGIC
 
 log = logging.getLogger("mt5-adapter")
@@ -16,18 +17,24 @@ log = logging.getLogger("mt5-adapter")
 SYMBOL_FILLING_FOK = 1
 SYMBOL_FILLING_IOC = 2
 
+# Коды ENUM_SYMBOL_TRADE_EXECUTION из MQL5 для symbol_info().trade_exemode.
+SYMBOL_TRADE_EXECUTION_REQUEST = 0
+SYMBOL_TRADE_EXECUTION_INSTANT = 1
+SYMBOL_TRADE_EXECUTION_MARKET = 2
+SYMBOL_TRADE_EXECUTION_EXCHANGE = 3
 
-def pick_filling_mode(mt5: MT5API, symbol_filling_mode: int) -> int:
-    """Выбирает режим исполнения, который поддерживает символ у брокера.
 
-    `symbol_info().filling_mode` — битовая маска разрешённых режимов (FOK=1, IOC=2).
-    Предпочитаем IOC, затем FOK; если ни один не разрешён — RETURN.
-    """
+def pick_filling_mode(mt5: MT5API, trade_exemode: int, symbol_filling_mode: int) -> int | None:
+    """IOC, затем FOK по режиму исполнения и маске; None запрещает отправку."""
+    if trade_exemode in (SYMBOL_TRADE_EXECUTION_REQUEST, SYMBOL_TRADE_EXECUTION_INSTANT):
+        return mt5.ORDER_FILLING_IOC
+    if trade_exemode not in (SYMBOL_TRADE_EXECUTION_MARKET, SYMBOL_TRADE_EXECUTION_EXCHANGE):
+        return None
     if symbol_filling_mode & SYMBOL_FILLING_IOC:
         return mt5.ORDER_FILLING_IOC
     if symbol_filling_mode & SYMBOL_FILLING_FOK:
         return mt5.ORDER_FILLING_FOK
-    return mt5.ORDER_FILLING_RETURN
+    return None
 
 
 ACCOUNT_MODES = ("demo", "real")
@@ -48,6 +55,9 @@ class _DryRunOrderResult(TypedDict):
 class _OrderError(TypedDict):
     ok: Literal[False]
     error: str
+    mode: NotRequired[Literal["live"]]
+    outcome: NotRequired[OrderOutcome]
+    code: NotRequired[ErrorCode]
 
 
 class _LiveOrderResult(TypedDict):
@@ -185,9 +195,37 @@ class Terminal:
         if not mt5.symbol_select(symbol, True):
             return {"ok": False, "error": f"unknown symbol {symbol}"}
 
-        info = mt5.symbol_info(symbol)
-        if info is None:
-            return {"ok": False, "error": f"no symbol info for {symbol}"}
+        try:
+            info = mt5.symbol_info(symbol)
+            if info is None:
+                return {
+                    "ok": False,
+                    "mode": "live",
+                    "outcome": "rejected",
+                    "code": "mt5_unavailable",
+                    "error": f"no symbol info for {symbol}",
+                }
+            filling_mode = pick_filling_mode(mt5, info.trade_exemode, info.filling_mode)
+        except Exception as err:
+            log.exception("cannot read execution settings for %s", symbol)
+            return {
+                "ok": False,
+                "mode": "live",
+                "outcome": "rejected",
+                "code": "mt5_unavailable",
+                "error": f"cannot read execution settings for {symbol}: {err}",
+            }
+        if filling_mode is None:
+            return {
+                "ok": False,
+                "mode": "live",
+                "outcome": "rejected",
+                "code": "unsupported_filling_mode",
+                "error": (
+                    f"no permitted IOC/FOK for {symbol}: "
+                    f"trade_exemode={info.trade_exemode}, filling_mode={info.filling_mode}"
+                ),
+            }
 
         tick = mt5.symbol_info_tick(symbol)
         if tick is None:
@@ -205,7 +243,7 @@ class Terminal:
             "magic": magic,
             "comment": order_comment(comment),
             "type_time": mt5.ORDER_TIME_GTC,
-            "type_filling": pick_filling_mode(mt5, info.filling_mode),
+            "type_filling": filling_mode,
         }
         if sl:
             request["sl"] = sl

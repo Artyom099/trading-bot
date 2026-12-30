@@ -27,4 +27,6 @@ class TradingService:
             comment=result.get("comment"),
             order=result.get("order"), 
             deal=result.get("deal"),
+            outcome=result.get("outcome"),
+            code=result.get("code"),
         )

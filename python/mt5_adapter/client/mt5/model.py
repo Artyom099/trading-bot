@@ -10,6 +10,9 @@ class _SymbolName(Protocol):
 
 class _SymbolInfo(Protocol):
     @property
+    def trade_exemode(self) -> int: ...
+
+    @property
     def filling_mode(self) -> int: ...
 
 

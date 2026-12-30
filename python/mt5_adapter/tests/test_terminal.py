@@ -30,6 +30,7 @@ def fake_mt5(
     tick_exists: bool = True,
     send_result: object = "ok",
     initialize_ok: bool = True,
+    execution_mode: int = 2,
 ) -> FakeMT5:
     # Как и в настоящем пакете MetaTrader5, здесь нет SYMBOL_FILLING_FOK/IOC: они только в MQL5.
     sent: list[MT5OrderRequest] = []
@@ -57,7 +58,9 @@ def fake_mt5(
         ),
         symbols_get=lambda: (),
         symbol_select=lambda symbol, enable: symbol_selectable,
-        symbol_info=lambda symbol: SimpleNamespace(filling_mode=filling_mode) if symbol_exists else None,
+        symbol_info=lambda symbol: (
+            SimpleNamespace(trade_exemode=execution_mode, filling_mode=filling_mode) if symbol_exists else None
+        ),
         symbol_info_tick=lambda symbol: SimpleNamespace(ask=101.0, bid=100.0) if tick_exists else None,
         initialize=lambda: initialize_ok,
         shutdown=lambda: None,
@@ -70,16 +73,29 @@ def fake_mt5(
 
 class PickFillingModeTest(unittest.TestCase):
     def test_modes(self) -> None:
-        mt5 = fake_mt5(0)
-        cases = {
-            0: mt5.ORDER_FILLING_RETURN,
+        mt5 = fake_mt5()
+        masked = {
+            0: None,
             1: mt5.ORDER_FILLING_FOK,
             2: mt5.ORDER_FILLING_IOC,
-            3: mt5.ORDER_FILLING_IOC,  # FOK|IOC -> предпочитаем IOC
+            3: mt5.ORDER_FILLING_IOC,
+            4: None,  # Только BOC не разрешает рыночное открытие.
+            5: mt5.ORDER_FILLING_FOK,
+            6: mt5.ORDER_FILLING_IOC,
+            7: mt5.ORDER_FILLING_IOC,
         }
-        for mask, want in cases.items():
-            with self.subTest(mask=mask):
-                self.assertEqual(pick_filling_mode(mt5, mask), want)
+        for execution_mode in (0, 1, 2, 3):
+            for mask, limited in masked.items():
+                want = mt5.ORDER_FILLING_IOC if execution_mode in (0, 1) else limited
+                with self.subTest(execution_mode=execution_mode, mask=mask):
+                    self.assertEqual(pick_filling_mode(mt5, execution_mode, mask), want)
+
+    def test_unknown_execution_mode_never_uses_an_allowed_mask(self) -> None:
+        mt5 = fake_mt5()
+        for execution_mode in (-1, 4, 99):
+            for mask in range(8):
+                with self.subTest(execution_mode=execution_mode, mask=mask):
+                    self.assertIsNone(pick_filling_mode(mt5, execution_mode, mask))
 
 
 class SendOrderFillingTest(unittest.TestCase):
@@ -95,15 +111,27 @@ class SendOrderFillingTest(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(mt5.sent[0]["type_filling"], mt5.ORDER_FILLING_FOK)
 
-    def test_uses_return_when_nothing_flagged(self) -> None:
+    def test_rejects_market_execution_without_ioc_or_fok(self) -> None:
         mt5 = fake_mt5(filling_mode=0)
-        self._terminal(mt5).send_order("sell", "XAUUSD", 0.01, 110.0, 90.0)
-        self.assertEqual(mt5.sent[0]["type_filling"], mt5.ORDER_FILLING_RETURN)
+        result = self._terminal(mt5).send_order("sell", "XAUUSD", 0.01, 110.0, 90.0)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result.get("code"), "unsupported_filling_mode")
+        self.assertEqual(result.get("outcome"), "rejected")
+        self.assertEqual(mt5.sent, [])
+
+    def test_request_and_instant_execution_choose_ioc_without_flags(self) -> None:
+        for execution_mode in (0, 1):
+            with self.subTest(execution_mode=execution_mode):
+                mt5 = fake_mt5(filling_mode=0, execution_mode=execution_mode)
+                result = self._terminal(mt5).send_order("buy", "XAUUSD", 0.01, 90.0, 110.0)
+                self.assertTrue(result["ok"])
+                self.assertEqual(mt5.sent[0]["type_filling"], mt5.ORDER_FILLING_IOC)
 
     def test_missing_symbol_info(self) -> None:
         mt5 = fake_mt5(filling_mode=2, symbol_exists=False)
         result = self._terminal(mt5).send_order("buy", "XAUUSD", 0.01, 0, 0)
         self.assertFalse(result["ok"])
+        self.assertEqual(result.get("code"), "mt5_unavailable")
         self.assertEqual(mt5.sent, [])
 
 
