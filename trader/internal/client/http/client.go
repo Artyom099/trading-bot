@@ -10,3 +10,9 @@ import (
 type IMT5AdapterClient interface {
 	OpenOrder(ctx context.Context, signal model.Signal) error
 }
+
+// IMT5DealsClient читает историю с точным сохранением объёмов.
+type IMT5DealsClient interface {
+	GetDeals(ctx context.Context, period model.DealsPeriod) (model.DealsSnapshot, error)
+	GetPositionDeals(ctx context.Context, positionID int64) (model.PositionHistory, error)
+}

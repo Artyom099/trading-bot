@@ -26,6 +26,8 @@ HTTP-слой вызывает `TradingService`, сервис работает �
 
 ## API
 
+Единый целевой [OpenAPI-контракт](../../shared/api/mt5/v1/mt5.yaml) содержит все согласованные маршруты, типы и коды ошибок. Часть полей и маршрутов ещё реализуется по [плану](../../docs/features/1-breakeven-after-tp1/implementation-plan.md); ниже описано текущее поведение адаптера.
+
 `POST /v1/orders`
 
 ```json

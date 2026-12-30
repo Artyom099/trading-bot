@@ -3,6 +3,8 @@
 ## Ориентиры
 
 - Общая схема, настройки и запуск: [README.md](README.md).
+- Единый целевой HTTP-контракт trader ↔ mt5_adapter: [shared/api/mt5/v1/mt5.yaml](shared/api/mt5/v1/mt5.yaml). При изменении API синхронизировать контракт, транспортные модели и конвертеры обоих сервисов; готовность эндпоинтов сверять с планом.
+- Команда `task rest:gen` сохранена для будущей генерации Go-кода; сгенерированные файлы сейчас удалены до перехода HTTP-клиента. После генерации файлы `shared/pkg/openapi/mt5/v1/*_gen.go` вручную не редактировать. Учитывать [ограничения генератора](shared/api/mt5/v1/README.md), особенно точность объёмов истории.
 - Устройство и эксплуатация адаптера: [python/mt5_adapter/README.md](python/mt5_adapter/README.md).
 - Постановки доработок находятся в `docs/features/`, исправлений — в `docs/bugs/`.
 - Для безубытка после TP1 читать [ТЗ](docs/features/1-breakeven-after-tp1/task-description.md), [решения](docs/features/1-breakeven-after-tp1/implementation-decisions.md), [юзкейсы](docs/features/1-breakeven-after-tp1/use-cases.md) и [план](docs/features/1-breakeven-after-tp1/implementation-plan.md).

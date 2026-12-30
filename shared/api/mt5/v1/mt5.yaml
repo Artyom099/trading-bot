@@ -1,0 +1,1169 @@
+openapi: 3.0.3
+info:
+  title: MT5 Adapter API
+  version: 1.0.0
+  description: Единый целевой контракт trader ↔ mt5_adapter. Включает ещё не реализованные эндпоинты и
+    поля; готовность — по плану реализации. Целые ID не преобразуются через float; объёмы истории читаются
+    в десятичную арифметику. Необязательная диагностика отсутствует, если недоступна; null допустим только
+    явно. Примеры находятся в документации задачи.
+tags:
+- name: Health
+- name: Orders
+- name: Positions
+- name: Deals
+- name: Operations
+paths:
+  /health:
+    get:
+      operationId: GetHealth
+      tags:
+      - Health
+      summary: Готовность адаптера и счёт
+      description: live=false или account=null не разрешают сопровождение. Trader проверяет live/hedging,
+        разрешённый режим и storage_id; несовпадение режима счёта само по себе не превращает ответ health
+        в 403.
+      responses:
+        '200':
+          description: Состояние адаптера. ID хранилища сохраняется при обычном перезапуске.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        default:
+          description: Непредусмотренная ошибка адаптера/хранилища. Не доказывает отсутствие операции
+            и не разрешает повторное исполнение.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/orders:
+    post:
+      operationId: OpenOrder
+      tags:
+      - Orders
+      summary: Открыть рыночный ордер
+      description: IOC предпочтителен, затем FOK. Request/Instant допускают IOC независимо от маски; Market/Exchange
+        — по битам. RETURN запрещён. Таймаут не доказывает отказ; автоматического повтора открытия нет.
+        Политика действует с любым magic и флагом безубытка.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderRequest'
+      responses:
+        '200':
+          description: Полное/частичное исполнение либо корректный dry-run.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/OrderFilled'
+                - $ref: '#/components/schemas/OrderPartial'
+                - $ref: '#/components/schemas/OrderDryRun'
+                discriminator:
+                  propertyName: outcome
+                  mapping:
+                    filled: '#/components/schemas/OrderFilled'
+                    partial: '#/components/schemas/OrderPartial'
+                    dry_run: '#/components/schemas/OrderDryRun'
+        '400':
+          description: Некорректный запрос. order_send не выполнялся.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/OrderRejected'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - invalid_request
+        '403':
+          description: Режим счёта запрещён. order_send не выполнялся.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/OrderRejected'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - account_mode_not_allowed
+        '404':
+          description: Символ отсутствует. order_send не выполнялся.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/OrderRejected'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - unknown_symbol
+        '422':
+          description: Нет допустимого IOC/FOK либо неизвестен trade_exemode. order_send не выполнялся.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/OrderRejected'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - unsupported_filling_mode
+        '500':
+          description: Неожиданный сбой до начала order_send. order_send не выполнялся.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/OrderRejected'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - internal_error
+        '503':
+          description: Недоступны обязательные данные MT5. order_send не выполнялся.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/OrderRejected'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - mt5_unavailable
+        '502':
+          description: Подтверждённый отказ MT5 либо неизвестный исход после начала вызова. Неизвестный
+            исход не разрешает повторное открытие.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/OrderMT5Rejected'
+                - $ref: '#/components/schemas/OrderUnknown'
+                discriminator:
+                  propertyName: outcome
+                  mapping:
+                    rejected: '#/components/schemas/OrderMT5Rejected'
+                    unknown: '#/components/schemas/OrderUnknown'
+        default:
+          description: Непредусмотренный статус открытия. Клиент проверяет согласованность HTTP/ok/mode/outcome;
+            противоречивый ответ означает неизвестный исход без повторного открытия.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+  /v1/positions:
+    get:
+      operationId: GetPositions
+      tags:
+      - Positions
+      summary: Все открытые позиции счёта
+      responses:
+        '200':
+          description: Снимок счёта и позиций; пустой список — [], не null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PositionsResponse'
+        '403':
+          description: Режим счёта не проходит MT5_ALLOWED_ACCOUNT_MODE.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - account_mode_not_allowed
+        '503':
+          description: Не удалось получить обязательные данные MT5, включая неизвестное перечисление.
+            Не заменяется пустым успешным результатом.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - mt5_unavailable
+        default:
+          description: Непредусмотренная ошибка адаптера/хранилища. Не доказывает отсутствие операции
+            и не разрешает повторное исполнение.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/deals:
+    get:
+      operationId: GetDeals
+      tags:
+      - Deals
+      summary: История за период либо вся история позиции
+      description: 'Ровно один набор: from+to (from <= to), либо position_id. Пустой, неполный или смешанный
+        набор — 400. В интервальном ответе opening_complete отсутствует; по позиции обязателен, включая
+        null. OpenAPI 3.0 не выражает зависимости между отдельными query-параметрами: эту проверку выполняют
+        сервер и клиент.'
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+          pattern: Z$
+        description: Граница периода UTC/RFC 3339 с суффиксом Z; требуется вместе с другой границей.
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+          pattern: Z$
+        description: Граница периода UTC/RFC 3339 с суффиксом Z; требуется вместе с другой границей.
+      - name: position_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/PositiveInt64'
+        description: Вся история позиции; исключает from/to.
+      responses:
+        '200':
+          description: Счёт и сделки; успешная пустая история — []. Форма зависит от набора query-параметров.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/DealsResponse'
+                - $ref: '#/components/schemas/PositionDealsResponse'
+        '400':
+          description: Некорректный запрос; изменяющий вызов MT5 не выполнялся.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - invalid_request
+        '403':
+          description: Режим счёта не проходит MT5_ALLOWED_ACCOUNT_MODE.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - account_mode_not_allowed
+        '503':
+          description: Не удалось получить обязательные данные MT5, включая неизвестное перечисление.
+            Не заменяется пустым успешным результатом.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - mt5_unavailable
+        default:
+          description: Непредусмотренная ошибка адаптера/хранилища. Не доказывает отсутствие операции
+            и не разрешает повторное исполнение.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/positions/{ticket}/sl:
+    patch:
+      operationId: ChangePositionSL
+      tags:
+      - Positions
+      summary: Изменить SL с сохранением TP
+      description: Проверить storage_id до регистрации и MT5. Зарегистрировать pending до ожидания блокировки;
+        перед order_send зафиксировать mt5_call_started. Под блокировкой проверить счёт, идентичность
+        позиции и expected_sl. Передать TP из снимка подготовки. Сохранить результат до ответа. Повтор
+        того же ID с иными server/login/ticket/expected_position_id/sl/expected_sl — 409 operation_conflict;
+        с прежними параметрами — сохранённый результат либо 409 pending/unknown. Нет атомарного CAS с
+        ручными изменениями терминала; см. ТЗ.
+      parameters:
+      - name: ticket
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/PositiveInt64'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeSLRequest'
+      responses:
+        '204':
+          description: Подтверждённый успех. Тело отсутствует; JSON не разбирается. Включает NO_CHANGES
+            только после проверки SL и TP той же позиции под той же блокировкой.
+        '400':
+          description: Некорректный запрос; изменяющий вызов MT5 не выполнялся.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - invalid_request
+        '403':
+          description: Режим счёта не проходит MT5_ALLOWED_ACCOUNT_MODE.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - account_mode_not_allowed
+        '404':
+          description: Пара ticket/expected_position_id не найдена. position_closed требует подтверждения
+            полного закрытия историей того же счёта.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - position_closed
+                      - position_not_found
+        '409':
+          description: Смена счёта/SL/хранилища либо повтор операции. pending/unknown не разрешают исполнение;
+            конфликт параметров не меняет запись.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - account_changed
+                      - sl_changed
+                      - storage_changed
+                      - operation_pending
+                      - operation_unknown
+                      - operation_conflict
+        '502':
+          description: Отказ MT5 либо неизвестный исход. При неизвестном исходе повторного исполнения
+            нет.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/MT5RejectedError'
+                - $ref: '#/components/schemas/ExecutionUnknownError'
+                discriminator:
+                  propertyName: code
+                  mapping:
+                    mt5_rejected: '#/components/schemas/MT5RejectedError'
+                    execution_unknown: '#/components/schemas/ExecutionUnknownError'
+        '503':
+          description: Недоступны данные MT5 либо восстановление подтвердило прерывание до вызова MT5.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - mt5_unavailable
+                      - operation_interrupted
+        default:
+          description: Непредусмотренная ошибка адаптера/хранилища. Не доказывает отсутствие операции
+            и не разрешает повторное исполнение.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/operations/{operation_id}:
+    get:
+      operationId: GetOperation
+      tags:
+      - Operations
+      summary: Прочитать сохранённый статус изменения SL
+      description: 'Только SQLite, без вызова и блокировки MT5. Найденная операция всегда HTTP 200: статус
+        исходного PATCH определяется полем status. storage_id — текущий ID читаемого журнала, остальные
+        метаданные — исходного запроса. При смене хранилища старая операция автоматически не перепривязывается.'
+      parameters:
+      - name: operation_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Найденная операция, включая обязательные метаданные исходного запроса.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationResponse'
+        '400':
+          description: Некорректный запрос; изменяющий вызов MT5 не выполнялся.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - invalid_request
+        '404':
+          description: Операция достоверно отсутствует. storage_id читается с реестром одним снимком;
+            лишь совпадающий ID допускает доставку исходного PATCH без новой попытки. Сбой чтения не является
+            этим ответом.
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ErrorResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - operation_not_found
+                  required:
+                  - storage_id
+        default:
+          description: Непредусмотренная ошибка адаптера/хранилища. Не доказывает отсутствие операции
+            и не разрешает повторное исполнение.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  schemas:
+    Int64:
+      type: integer
+      format: int64
+      minimum: -9223372036854775808
+      maximum: 9223372036854775807
+    PositiveInt64:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 9223372036854775807
+    UUID:
+      type: string
+      format: uuid
+      description: UUID. В ответах — каноническая запись со строчными буквами и дефисами.
+    FiniteNumber:
+      type: number
+      format: double
+      description: Конечное JSON-число; NaN, бесконечность, bool и строки недопустимы. Ноль SL/TP означает
+        отсутствие уровня.
+    NonEmptyString:
+      type: string
+      minLength: 1
+      pattern: \S
+    Side:
+      type: string
+      enum:
+      - buy
+      - sell
+    DealType:
+      type: string
+      enum:
+      - buy
+      - sell
+      - balance
+      - credit
+      - charge
+      - correction
+      - bonus
+      - commission
+      - commission_daily
+      - commission_monthly
+      - commission_agent_daily
+      - commission_agent_monthly
+      - interest
+      - buy_canceled
+      - sell_canceled
+      - dividend
+      - dividend_franked
+      - tax
+    DealEntry:
+      type: string
+      enum:
+      - in
+      - out
+      - inout
+      - out_by
+    DealReason:
+      type: string
+      enum:
+      - client
+      - mobile
+      - web
+      - expert
+      - sl
+      - tp
+      - so
+      - rollover
+      - vmargin
+      - split
+      - corporate_action
+    ErrorCode:
+      type: string
+      enum:
+      - invalid_request
+      - account_mode_not_allowed
+      - position_closed
+      - position_not_found
+      - operation_not_found
+      - unknown_symbol
+      - account_changed
+      - sl_changed
+      - operation_pending
+      - operation_unknown
+      - operation_conflict
+      - storage_changed
+      - unsupported_filling_mode
+      - mt5_rejected
+      - execution_unknown
+      - internal_error
+      - mt5_unavailable
+      - operation_interrupted
+    Account:
+      type: object
+      required:
+      - server
+      - login
+      properties:
+        server:
+          $ref: '#/components/schemas/NonEmptyString'
+        login:
+          $ref: '#/components/schemas/PositiveInt64'
+    HealthAccount:
+      type: object
+      required:
+      - server
+      - login
+      - mode
+      - margin_mode
+      properties:
+        server:
+          $ref: '#/components/schemas/NonEmptyString'
+        login:
+          $ref: '#/components/schemas/PositiveInt64'
+        mode:
+          type: string
+          enum:
+          - demo
+          - real
+          - contest
+        margin_mode:
+          type: string
+          enum:
+          - hedging
+          - netting
+          - exchange
+      nullable: true
+    HealthResponse:
+      type: object
+      required:
+      - status
+      - live
+      - storage_id
+      - account
+      - allowed_account_mode
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+        live:
+          type: boolean
+        storage_id:
+          $ref: '#/components/schemas/UUID'
+        account:
+          $ref: '#/components/schemas/HealthAccount'
+        allowed_account_mode:
+          type: string
+          enum:
+          - demo
+          - real
+    OrderRequest:
+      type: object
+      required:
+      - side
+      - symbol
+      - volume
+      properties:
+        side:
+          $ref: '#/components/schemas/Side'
+        symbol:
+          $ref: '#/components/schemas/NonEmptyString'
+        volume:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+        sl:
+          type: number
+          format: double
+          nullable: true
+          default: 0
+        tp:
+          type: number
+          format: double
+          nullable: true
+          default: 0
+        comment:
+          type: string
+          default: ''
+        magic:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9223372036854775807
+          description: Положительный int64 без промежуточного float. Только отсутствие поля подставляет
+            20261005; null недопустим.
+      description: Отсутствующие либо null SL/TP означают 0. Канонический клиент передаёт числа; приём
+        числовых строк старым парсером — расширение совместимости, не часть канонического формата.
+    OrderSuccess:
+      type: object
+      required:
+      - ok
+      - mode
+      - outcome
+      properties:
+        ok:
+          type: boolean
+          enum:
+          - true
+        mode:
+          type: string
+          enum:
+          - live
+        outcome:
+          type: string
+          enum:
+          - filled
+          - partial
+        retcode:
+          $ref: '#/components/schemas/Int64'
+        comment:
+          type: string
+        order:
+          $ref: '#/components/schemas/Int64'
+        deal:
+          $ref: '#/components/schemas/Int64'
+      description: partial допустим только для IOC; остаток автоматически не докупается.
+    OrderDryRun:
+      type: object
+      required:
+      - ok
+      - mode
+      - outcome
+      properties:
+        ok:
+          type: boolean
+          enum:
+          - true
+        mode:
+          type: string
+          enum:
+          - dry-run
+        outcome:
+          type: string
+          enum:
+          - dry_run
+    OrderRejected:
+      type: object
+      required:
+      - ok
+      - mode
+      - outcome
+      - code
+      - error
+      properties:
+        ok:
+          type: boolean
+          enum:
+          - false
+        mode:
+          type: string
+          enum:
+          - live
+          - dry-run
+        outcome:
+          type: string
+          enum:
+          - rejected
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        error:
+          type: string
+        retcode:
+          $ref: '#/components/schemas/Int64'
+        comment:
+          type: string
+        order:
+          $ref: '#/components/schemas/Int64'
+        deal:
+          $ref: '#/components/schemas/Int64'
+    OrderUnknown:
+      type: object
+      required:
+      - ok
+      - mode
+      - outcome
+      - code
+      - error
+      properties:
+        ok:
+          type: boolean
+          enum:
+          - false
+        mode:
+          type: string
+          enum:
+          - live
+        outcome:
+          type: string
+          enum:
+          - unknown
+        code:
+          type: string
+          enum:
+          - execution_unknown
+        error:
+          type: string
+        retcode:
+          $ref: '#/components/schemas/Int64'
+        comment:
+          type: string
+        order:
+          $ref: '#/components/schemas/Int64'
+        deal:
+          $ref: '#/components/schemas/Int64'
+      description: Вызов мог исполниться; повторное открытие запрещено.
+    OrderResponse:
+      oneOf:
+      - $ref: '#/components/schemas/OrderFilled'
+      - $ref: '#/components/schemas/OrderPartial'
+      - $ref: '#/components/schemas/OrderDryRun'
+      - $ref: '#/components/schemas/OrderRejected'
+      - $ref: '#/components/schemas/OrderUnknown'
+      discriminator:
+        propertyName: outcome
+        mapping:
+          filled: '#/components/schemas/OrderFilled'
+          partial: '#/components/schemas/OrderPartial'
+          dry_run: '#/components/schemas/OrderDryRun'
+          rejected: '#/components/schemas/OrderRejected'
+          unknown: '#/components/schemas/OrderUnknown'
+    Position:
+      type: object
+      required:
+      - ticket
+      - position_id
+      - magic
+      - symbol
+      - side
+      - price_open
+      - sl
+      - tp
+      - time_msc
+      properties:
+        ticket:
+          $ref: '#/components/schemas/PositiveInt64'
+        position_id:
+          $ref: '#/components/schemas/PositiveInt64'
+        magic:
+          $ref: '#/components/schemas/Int64'
+        symbol:
+          $ref: '#/components/schemas/NonEmptyString'
+        side:
+          $ref: '#/components/schemas/Side'
+        price_open:
+          $ref: '#/components/schemas/FiniteNumber'
+        sl:
+          $ref: '#/components/schemas/FiniteNumber'
+        tp:
+          $ref: '#/components/schemas/FiniteNumber'
+        time_msc:
+          $ref: '#/components/schemas/Int64'
+      description: ticket = POSITION_TICKET; position_id = POSITION_IDENTIFIER; time_msc — миллисекунды
+        Unix UTC.
+    PositionsResponse:
+      type: object
+      required:
+      - account
+      - positions
+      properties:
+        account:
+          $ref: '#/components/schemas/Account'
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Position'
+    Deal:
+      type: object
+      required:
+      - ticket
+      - order
+      - position_id
+      - magic
+      - symbol
+      - type
+      - entry
+      - reason
+      - volume
+      - time_msc
+      properties:
+        ticket:
+          $ref: '#/components/schemas/Int64'
+        order:
+          $ref: '#/components/schemas/Int64'
+        position_id:
+          $ref: '#/components/schemas/Int64'
+        magic:
+          $ref: '#/components/schemas/Int64'
+        symbol:
+          type: string
+        type:
+          $ref: '#/components/schemas/DealType'
+        entry:
+          $ref: '#/components/schemas/DealEntry'
+        reason:
+          $ref: '#/components/schemas/DealReason'
+        volume:
+          type: number
+          description: Конечное число. Клиент читает объём в десятичную арифметику без промежуточного
+            float64.
+        time_msc:
+          $ref: '#/components/schemas/Int64'
+      description: Все поля обязательны. Нулевые ID неторговых записей сохраняются; неизвестные перечисления
+        дают ошибку чтения.
+    DealsResponse:
+      type: object
+      required:
+      - account
+      - deals
+      properties:
+        account:
+          $ref: '#/components/schemas/Account'
+        deals:
+          type: array
+          items:
+            $ref: '#/components/schemas/Deal'
+      not:
+        required:
+        - opening_complete
+    PositionDealsResponse:
+      type: object
+      required:
+      - account
+      - deals
+      - opening_complete
+      properties:
+        account:
+          $ref: '#/components/schemas/Account'
+        deals:
+          type: array
+          items:
+            $ref: '#/components/schemas/Deal'
+        opening_complete:
+          type: boolean
+          nullable: true
+          description: 'true: открытие завершено; false: открывающий ордер активен; null: доказательств
+            недостаточно. Ошибка чтения MT5 даёт 503, а не null.'
+    ChangeSLRequest:
+      type: object
+      required:
+      - operation_id
+      - storage_id
+      - account
+      - expected_position_id
+      - sl
+      - expected_sl
+      properties:
+        operation_id:
+          $ref: '#/components/schemas/UUID'
+        storage_id:
+          $ref: '#/components/schemas/UUID'
+        account:
+          $ref: '#/components/schemas/Account'
+        expected_position_id:
+          $ref: '#/components/schemas/PositiveInt64'
+        sl:
+          $ref: '#/components/schemas/FiniteNumber'
+        expected_sl:
+          $ref: '#/components/schemas/FiniteNumber'
+    ErrorResponse:
+      type: object
+      required:
+      - code
+      - error
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        error:
+          type: string
+        retcode:
+          $ref: '#/components/schemas/Int64'
+        comment:
+          type: string
+        storage_id:
+          $ref: '#/components/schemas/UUID'
+    OperationPending:
+      type: object
+      required:
+      - storage_id
+      - operation_id
+      - account
+      - ticket
+      - expected_position_id
+      - status
+      properties:
+        storage_id:
+          $ref: '#/components/schemas/UUID'
+        operation_id:
+          $ref: '#/components/schemas/UUID'
+        account:
+          $ref: '#/components/schemas/Account'
+        ticket:
+          $ref: '#/components/schemas/PositiveInt64'
+        expected_position_id:
+          $ref: '#/components/schemas/PositiveInt64'
+        status:
+          type: string
+          enum:
+          - pending
+      not:
+        anyOf:
+        - required:
+          - code
+        - required:
+          - error
+        - required:
+          - retcode
+        - required:
+          - comment
+    OperationSucceeded:
+      type: object
+      required:
+      - storage_id
+      - operation_id
+      - account
+      - ticket
+      - expected_position_id
+      - status
+      properties:
+        storage_id:
+          $ref: '#/components/schemas/UUID'
+        operation_id:
+          $ref: '#/components/schemas/UUID'
+        account:
+          $ref: '#/components/schemas/Account'
+        ticket:
+          $ref: '#/components/schemas/PositiveInt64'
+        expected_position_id:
+          $ref: '#/components/schemas/PositiveInt64'
+        status:
+          type: string
+          enum:
+          - succeeded
+        retcode:
+          $ref: '#/components/schemas/Int64'
+        comment:
+          type: string
+      not:
+        anyOf:
+        - required:
+          - code
+        - required:
+          - error
+    OperationFailed:
+      type: object
+      required:
+      - storage_id
+      - operation_id
+      - account
+      - ticket
+      - expected_position_id
+      - status
+      - code
+      - error
+      properties:
+        storage_id:
+          $ref: '#/components/schemas/UUID'
+        operation_id:
+          $ref: '#/components/schemas/UUID'
+        account:
+          $ref: '#/components/schemas/Account'
+        ticket:
+          $ref: '#/components/schemas/PositiveInt64'
+        expected_position_id:
+          $ref: '#/components/schemas/PositiveInt64'
+        status:
+          type: string
+          enum:
+          - failed
+        code:
+          allOf:
+          - $ref: '#/components/schemas/ErrorCode'
+          - not:
+              enum:
+              - execution_unknown
+        error:
+          type: string
+        retcode:
+          $ref: '#/components/schemas/Int64'
+        comment:
+          type: string
+    OperationUnknown:
+      type: object
+      required:
+      - storage_id
+      - operation_id
+      - account
+      - ticket
+      - expected_position_id
+      - status
+      - code
+      - error
+      properties:
+        storage_id:
+          $ref: '#/components/schemas/UUID'
+        operation_id:
+          $ref: '#/components/schemas/UUID'
+        account:
+          $ref: '#/components/schemas/Account'
+        ticket:
+          $ref: '#/components/schemas/PositiveInt64'
+        expected_position_id:
+          $ref: '#/components/schemas/PositiveInt64'
+        status:
+          type: string
+          enum:
+          - unknown
+        code:
+          type: string
+          enum:
+          - execution_unknown
+        error:
+          type: string
+        retcode:
+          $ref: '#/components/schemas/Int64'
+        comment:
+          type: string
+    OperationResponse:
+      discriminator:
+        propertyName: status
+        mapping:
+          pending: '#/components/schemas/OperationPending'
+          succeeded: '#/components/schemas/OperationSucceeded'
+          failed: '#/components/schemas/OperationFailed'
+          unknown: '#/components/schemas/OperationUnknown'
+      oneOf:
+      - $ref: '#/components/schemas/OperationPending'
+      - $ref: '#/components/schemas/OperationSucceeded'
+      - $ref: '#/components/schemas/OperationFailed'
+      - $ref: '#/components/schemas/OperationUnknown'
+    OrderMT5Rejected:
+      allOf:
+      - $ref: '#/components/schemas/OrderRejected'
+      - type: object
+        properties:
+          code:
+            type: string
+            enum:
+            - mt5_rejected
+        required:
+        - retcode
+        - comment
+    MT5RejectedError:
+      allOf:
+      - $ref: '#/components/schemas/ErrorResponse'
+      - type: object
+        properties:
+          code:
+            type: string
+            enum:
+            - mt5_rejected
+        required:
+        - retcode
+        - comment
+    ExecutionUnknownError:
+      allOf:
+      - $ref: '#/components/schemas/ErrorResponse'
+      - type: object
+        properties:
+          code:
+            type: string
+            enum:
+            - execution_unknown
+    OrderFilled:
+      allOf:
+      - $ref: '#/components/schemas/OrderSuccess'
+      - type: object
+        properties:
+          outcome:
+            type: string
+            enum:
+            - filled
+    OrderPartial:
+      allOf:
+      - $ref: '#/components/schemas/OrderSuccess'
+      - type: object
+        properties:
+          outcome:
+            type: string
+            enum:
+            - partial
