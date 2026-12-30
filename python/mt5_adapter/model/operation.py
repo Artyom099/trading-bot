@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 from uuid import UUID
 
 from mt5_adapter.model.enums import ErrorCode, OperationStatus
@@ -37,3 +37,31 @@ class SLOperation:
     http_status: int | None = None
     # None — HTTP-результат ещё не сохранён; b"" — сохранённый пустой ответ.
     http_body: bytes | None = None
+
+
+@dataclass(frozen=True)
+class OperationRegistration:
+    kind: Literal["created", "repeated", "conflict"]
+    operation: SLOperation
+
+
+@dataclass(frozen=True)
+class RegisteredSLOperation:
+    """Только этот результат разрешает обработчику продолжить исполнение."""
+
+    operation: SLOperation
+
+
+@dataclass(frozen=True)
+class SavedOperationResult:
+    http_status: int
+    body: bytes
+
+
+@dataclass(frozen=True)
+class OperationConflict:
+    code: Literal["storage_changed", "operation_conflict", "operation_pending", "operation_unknown"]
+    error: str
+
+
+RegistrationResult = RegisteredSLOperation | SavedOperationResult | OperationConflict

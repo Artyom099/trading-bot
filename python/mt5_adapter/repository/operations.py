@@ -11,7 +11,12 @@ from typing import Any, Self, get_args
 from uuid import UUID
 
 from mt5_adapter.model.enums import OperationStatus
-from mt5_adapter.model.operation import OperationState, SLOperation
+from mt5_adapter.model.operation import (
+    OperationRegistration,
+    OperationState,
+    SLChangeParameters,
+    SLOperation,
+)
 
 from .converter import to_model_operation, to_repo_operation, to_repo_state
 from .model import RepoSLOperation
@@ -28,6 +33,10 @@ class OperationAlreadyExistsError(StorageError):
 
 class OperationNotFoundError(StorageError):
     """Попытка обновить незарегистрированную операцию."""
+
+
+class StorageChangedError(StorageError):
+    """Запрос относится к другому хранилищу; операция не регистрируется."""
 
 
 class SQLiteOperationRepository:
@@ -112,17 +121,7 @@ class SQLiteOperationRepository:
         row = to_repo_operation(operation)
         try:
             with self._transaction() as connection:
-                connection.execute(
-                    """INSERT INTO operations (
-                        operation_id, storage_id, account_server, account_login, ticket, expected_position_id,
-                        sl, expected_sl, status, code, error, retcode, comment, mt5_call_started, http_status, http_body
-                    ) VALUES (
-                        :operation_id, :storage_id, :account_server, :account_login, :ticket, :expected_position_id,
-                        :sl, :expected_sl, :status, :code, :error, :retcode, :comment,
-                        :mt5_call_started, :http_status, :http_body
-                    )""",
-                    asdict(row),
-                )
+                _insert_row(connection, row)
         except sqlite3.IntegrityError as err:
             if err.sqlite_errorcode in (
                 sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY,
@@ -134,6 +133,28 @@ class SQLiteOperationRepository:
             raise StorageError(f"cannot insert operation: {err}") from err
         except sqlite3.Error as err:
             raise StorageError(f"cannot insert operation: {err}") from err
+
+    def register(self, parameters: SLChangeParameters) -> OperationRegistration:
+        candidate = SLOperation(parameters=parameters, state={"status": "pending"})
+        row = to_repo_operation(candidate)
+        try:
+            with self._transaction() as connection:
+                if _read_storage_id(connection) != parameters.storage_id:
+                    raise StorageChangedError("request storage_id differs from current storage")
+
+                stored = connection.execute(
+                    "SELECT * FROM operations WHERE operation_id = ?", (str(parameters.operation_id),),
+                ).fetchone()
+                if stored is not None:
+                    operation = _to_model(stored)
+                    kind = "repeated" if _request_key(operation.parameters) == _request_key(parameters) else "conflict"
+                    return OperationRegistration(kind, operation)
+                    
+                _insert_row(connection, row)
+
+                return OperationRegistration("created", candidate)
+        except sqlite3.Error as err:
+            raise StorageError(f"cannot register operation: {err}") from err
 
     def get(self, operation_id: UUID) -> SLOperation | None:
         return self.get_with_storage_id(operation_id)[1]
@@ -159,7 +180,7 @@ class SQLiteOperationRepository:
                 _read_storage_id(connection)
                 rows = connection.execute(
                     "SELECT * FROM operations WHERE status = ? ORDER BY operation_id",
-                    (status,),
+                    (status,), # кортеж с одним элементом
                 ).fetchall()
                 return [_to_model(row) for row in rows]
         except sqlite3.Error as err:
@@ -281,6 +302,31 @@ def _configure_connection(connection: sqlite3.Connection) -> None:
         connection.execute("PRAGMA synchronous=FULL")
     except sqlite3.Error as err:
         raise StorageError(f"cannot configure operation storage: {err}") from err
+
+
+def _insert_row(connection: sqlite3.Connection, row: RepoSLOperation) -> None:
+    connection.execute(
+        """INSERT INTO operations (
+            operation_id, storage_id, account_server, account_login, ticket, expected_position_id,
+            sl, expected_sl, status, code, error, retcode, comment, mt5_call_started, http_status, http_body
+        ) VALUES (
+            :operation_id, :storage_id, :account_server, :account_login, :ticket, :expected_position_id,
+            :sl, :expected_sl, :status, :code, :error, :retcode, :comment,
+            :mt5_call_started, :http_status, :http_body
+        )""",
+        asdict(row),
+    )
+
+
+def _request_key(parameters: SLChangeParameters) -> tuple[str, int, int, int, float, float]:
+    return (
+        parameters.server,
+        parameters.login,
+        parameters.ticket,
+        parameters.expected_position_id,
+        parameters.sl,
+        parameters.expected_sl,
+    )
 
 
 def _storage_uuid(value: object) -> UUID:
