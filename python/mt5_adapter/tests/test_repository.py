@@ -356,6 +356,20 @@ class RepositoryTest(unittest.TestCase):
         with self.assertRaises(StorageError):
             SQLiteOperationRepository.open(new_path)
 
+    def test_non_boolean_marker_is_rejected_without_changing_operation(self) -> None:
+        original = operation()
+        self.repo.insert(original)
+        for value in (0, 1, "true", None):
+            with self.subTest(value=value), self.assertRaisesRegex(TypeError, "mt5_call_started must be bool"):
+                self.repo.update_state(
+                    original.parameters.operation_id,
+                    {"status": "pending"},
+                    mt5_call_started=cast(bool, cast(object, value)),
+                    http_status=None,
+                    http_body=None,
+                )
+            self.assertEqual(self.repo.get(original.parameters.operation_id), original)
+
     def test_concurrent_connections_can_only_insert_id_once(self) -> None:
         barrier = threading.Barrier(6)
 

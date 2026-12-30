@@ -167,6 +167,7 @@ class Terminal:
         account = self.account()
         if account is None:
             return {"ok": False, "error": "cannot verify MT5 account, order rejected"}
+
         if account["mode"] != self.allowed_account_mode:
             return {
                 "ok": False,

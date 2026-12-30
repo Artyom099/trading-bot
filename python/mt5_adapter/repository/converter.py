@@ -23,25 +23,24 @@ def to_repo_state(
     code, error = state.get("code"), state.get("error")
     if code is not None and code not in get_args(ErrorCode):
         raise ValueError(f"invalid operation error code: {code!r}")
-    if error is not None and not isinstance(error, str):
-        raise ValueError("operation error must be a string")
+    if error is not None:
+        error = _require_type(error, str, "operation error must be a string")
     if status in ("failed", "unknown") and (code is None or error is None):
         raise ValueError("failed/unknown operation requires code and error")
-    if type(mt5_call_started) is not bool:
-        raise ValueError("mt5_call_started must be bool")
+    mt5_call_started = _require_type(mt5_call_started, bool, "mt5_call_started must be bool")
     retcode, comment = state.get("retcode"), state.get("comment")
     if retcode is not None:
         _int64(retcode, "retcode")
-    if comment is not None and not isinstance(comment, str):
-        raise ValueError("operation comment must be a string")
+    if comment is not None:
+        comment = _require_type(comment, str, "operation comment must be a string")
     if (http_status is None) != (http_body is None):
         raise ValueError("HTTP status and body must both be present or both absent")
     if http_status is not None and (
         type(http_status) is not int or not 100 <= http_status <= 599
     ):
         raise ValueError("invalid HTTP status")
-    if http_body is not None and not isinstance(http_body, bytes):
-        raise ValueError("HTTP body must be bytes")
+    if http_body is not None:
+        http_body = _require_type(http_body, bytes, "HTTP body must be bytes")
     if http_status == 204 and http_body != b"":
         raise ValueError("HTTP 204 must have an empty body")
     return RepoOperationState(
@@ -58,9 +57,10 @@ def to_repo_state(
 
 def to_repo_operation(operation: SLOperation) -> RepoSLOperation:
     p = operation.parameters
-    if not isinstance(p.operation_id, UUID) or not isinstance(p.storage_id, UUID):
-        raise TypeError("operation_id and storage_id must be UUID")
-    if not isinstance(p.server, str) or not p.server:
+    _require_type(p.operation_id, UUID, "operation_id must be UUID")
+    _require_type(p.storage_id, UUID, "storage_id must be UUID")
+    server = _require_type(p.server, str, "account server must be a string")
+    if not server:
         raise ValueError("account server must be a non-empty string")
     for name, value in (
         ("account login", p.login),
@@ -135,3 +135,9 @@ def to_model_operation(row: RepoSLOperation) -> SLOperation:
 def _int64(value: int, name: str) -> None:
     if type(value) is not int or not -(2**63) <= value < 2**63:
         raise ValueError(f"{name} must be int64")
+
+
+def _require_type[T](value: object, expected: type[T], message: str) -> T:
+    if not isinstance(value, expected):
+        raise TypeError(message)
+    return value

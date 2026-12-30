@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, fields
 from pathlib import Path
 from types import TracebackType
-from typing import Self, get_args
+from typing import Any, Self, get_args
 from uuid import UUID
 
 from mt5_adapter.model.enums import OperationStatus
@@ -260,6 +260,6 @@ def _connect(path: Path) -> sqlite3.Connection:
 
 def _to_model(row: sqlite3.Row) -> SLOperation:
     try:
-        return to_model_operation(RepoSLOperation(**dict(row)))
+        return to_model_operation(RepoSLOperation(**dict[str, Any](row)))
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as err:
         raise StorageError(f"invalid stored operation: {err}") from err
