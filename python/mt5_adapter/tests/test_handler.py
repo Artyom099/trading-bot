@@ -41,7 +41,7 @@ class StubTerminal:
             raise self.error
         return {"login": 1, "server": "Broker-Demo", "mode": "demo"}
 
-    def send_order(self, *args: Any, **kwargs: Any) -> OrderResult:
+    def send_order(self, *_args: Any, **_kwargs: Any) -> OrderResult:
         if self.error:
             raise self.error
         return self.result

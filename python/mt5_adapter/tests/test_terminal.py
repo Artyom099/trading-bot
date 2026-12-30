@@ -195,7 +195,7 @@ class SendOrderConcurrencyTest(unittest.TestCase):
         state = {"active": 0, "max_active": 0}
         guard = threading.Lock()
 
-        def slow_order_send(request: MT5OrderRequest) -> SimpleNamespace:
+        def slow_order_send(_request: MT5OrderRequest) -> SimpleNamespace:
             with guard:
                 state["active"] += 1
                 state["max_active"] = max(state["max_active"], state["active"])
