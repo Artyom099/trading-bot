@@ -180,7 +180,7 @@ class SQLiteOperationRepository:
                 _read_storage_id(connection)
                 rows = connection.execute(
                     "SELECT * FROM operations WHERE status = ? ORDER BY operation_id",
-                    (status,), # кортеж с одним элементом
+                    (status,),
                 ).fetchall()
                 return [_to_model(row) for row in rows]
         except sqlite3.Error as err:
