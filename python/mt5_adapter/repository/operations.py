@@ -44,8 +44,7 @@ class SQLiteOperationRepository:
     @classmethod
     def create(cls, path: Path, storage_id: UUID) -> Self:
         """Создать новую БД с переданным ID; существующий файл не заменяется."""
-        if not isinstance(storage_id, UUID):
-            raise TypeError("storage_id must be UUID")
+        storage_id = _storage_uuid(storage_id)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch(mode=0o600, exist_ok=False)
@@ -74,10 +73,11 @@ class SQLiteOperationRepository:
     @classmethod
     def open(cls, path: Path) -> Self:
         """Открыть существующую БД без создания или исправления таблиц."""
-        repo = cls(_connect(path))
+        repo = cls(_connect(path, configure=False))
         try:
             repo._verify_schema()
             repo.get_storage_id()
+            _configure_connection(repo._connection)
         except BaseException:
             repo.close()
             raise
@@ -86,16 +86,27 @@ class SQLiteOperationRepository:
     def get_storage_id(self) -> UUID:
         with self._lock:
             try:
-                rows = self._connection.execute(
-                    "SELECT singleton, storage_id FROM storage_metadata"
-                ).fetchall()
-                if len(rows) != 1 or rows[0]["singleton"] != 1:
-                    raise StorageError(
-                        "storage metadata must contain exactly one storage_id"
-                    )
-                return UUID(rows[0]["storage_id"])
-            except (sqlite3.Error, ValueError, TypeError, AttributeError) as err:
+                return _read_storage_id(self._connection)
+            except sqlite3.Error as err:
                 raise StorageError(f"cannot read storage metadata: {err}") from err
+
+    def replace_storage_id(self, expected: UUID, replacement: UUID) -> None:
+        """Явная смена метаданных при остановленном адаптере; журнал сохраняется."""
+        expected, replacement = _storage_uuid(expected), _storage_uuid(replacement)
+        if replacement == expected:
+            raise ValueError("replacement storage_id must differ from current ID")
+        try:
+            with self._transaction() as connection:
+                if _read_storage_id(connection) != expected:
+                    raise StorageError("storage_id changed before replacement")
+                cursor = connection.execute(
+                    "UPDATE storage_metadata SET storage_id = ? WHERE singleton = 1 AND storage_id = ?",
+                    (str(replacement), str(expected)),
+                )
+                if cursor.rowcount != 1:
+                    raise StorageError("storage_id changed before replacement")
+        except sqlite3.Error as err:
+            raise StorageError(f"cannot replace storage_id: {err}") from err
 
     def insert(self, operation: SLOperation) -> None:
         row = to_repo_operation(operation)
@@ -125,28 +136,34 @@ class SQLiteOperationRepository:
             raise StorageError(f"cannot insert operation: {err}") from err
 
     def get(self, operation_id: UUID) -> SLOperation | None:
-        with self._lock:
-            try:
-                row = self._connection.execute(
+        return self.get_with_storage_id(operation_id)[1]
+
+    def get_with_storage_id(self, operation_id: UUID) -> tuple[UUID, SLOperation | None]:
+        """ID хранилища и операция читаются из одного снимка SQLite."""
+        try:
+            with self._transaction(write=False) as connection:
+                storage_id = _read_storage_id(connection)
+                row = connection.execute(
                     "SELECT * FROM operations WHERE operation_id = ?",
                     (str(operation_id),),
                 ).fetchone()
-                return None if row is None else _to_model(row)
-            except sqlite3.Error as err:
-                raise StorageError(f"cannot read operation: {err}") from err
+                return storage_id, None if row is None else _to_model(row)
+        except sqlite3.Error as err:
+            raise StorageError(f"cannot read operation: {err}") from err
 
     def list_by_status(self, status: OperationStatus) -> list[SLOperation]:
         if status not in get_args(OperationStatus):
             raise ValueError(f"invalid operation status: {status!r}")
-        with self._lock:
-            try:
-                rows = self._connection.execute(
+        try:
+            with self._transaction(write=False) as connection:
+                _read_storage_id(connection)
+                rows = connection.execute(
                     "SELECT * FROM operations WHERE status = ? ORDER BY operation_id",
                     (status,),
                 ).fetchall()
                 return [_to_model(row) for row in rows]
-            except sqlite3.Error as err:
-                raise StorageError(f"cannot list operations: {err}") from err
+        except sqlite3.Error as err:
+            raise StorageError(f"cannot list operations: {err}") from err
 
     def update_state(
         self,
@@ -184,10 +201,10 @@ class SQLiteOperationRepository:
             raise StorageError(f"cannot update operation: {err}") from err
 
     @contextmanager
-    def _transaction(self) -> Iterator[sqlite3.Connection]:
+    def _transaction(self, *, write: bool = True) -> Iterator[sqlite3.Connection]:
         with self._lock:
             try:
-                self._connection.execute("BEGIN IMMEDIATE")
+                self._connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                 yield self._connection
                 self._connection.execute("COMMIT")
             except BaseException:
@@ -234,7 +251,7 @@ class SQLiteOperationRepository:
         self.close()
 
 
-def _connect(path: Path) -> sqlite3.Connection:
+def _connect(path: Path, *, configure: bool = True) -> sqlite3.Connection:
     connection: sqlite3.Connection | None = None
     try:
         # mode=rw не подменяет отсутствующий журнал новым пустым файлом.
@@ -246,9 +263,8 @@ def _connect(path: Path) -> sqlite3.Connection:
             check_same_thread=False,
         )
         connection.row_factory = sqlite3.Row
-        if connection.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
-            raise StorageError("operation storage requires WAL journal mode")
-        connection.execute("PRAGMA synchronous=FULL")
+        if configure:
+            _configure_connection(connection)
         return connection
     except BaseException as err:
         if connection is not None:
@@ -256,6 +272,31 @@ def _connect(path: Path) -> sqlite3.Connection:
         if isinstance(err, (sqlite3.Error, OSError)):
             raise StorageError(f"cannot open operation storage {path}: {err}") from err
         raise
+
+
+def _configure_connection(connection: sqlite3.Connection) -> None:
+    try:
+        if connection.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
+            raise StorageError("operation storage requires WAL journal mode")
+        connection.execute("PRAGMA synchronous=FULL")
+    except sqlite3.Error as err:
+        raise StorageError(f"cannot configure operation storage: {err}") from err
+
+
+def _storage_uuid(value: object) -> UUID:
+    if not isinstance(value, UUID):
+        raise TypeError("storage_id must be UUID")
+    return value
+
+
+def _read_storage_id(connection: sqlite3.Connection) -> UUID:
+    try:
+        rows = connection.execute("SELECT singleton, storage_id FROM storage_metadata").fetchall()
+        if len(rows) != 1 or rows[0]["singleton"] != 1:
+            raise StorageError("storage metadata must contain exactly one storage_id")
+        return UUID(rows[0]["storage_id"])
+    except (ValueError, TypeError, AttributeError) as err:
+        raise StorageError(f"invalid storage metadata: {err}") from err
 
 
 def _to_model(row: sqlite3.Row) -> SLOperation:

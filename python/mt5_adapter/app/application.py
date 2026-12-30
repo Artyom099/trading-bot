@@ -26,4 +26,4 @@ def main() -> None:
         finally:
             server.server_close()
     finally:
-        dependencies.terminal.shutdown()
+        dependencies.close()
