@@ -18,3 +18,20 @@ def to_order_response(result: OrderResult) -> dict[str, object]:
         if value is not None:
             response[field] = value
     return response
+
+
+def order_http_status(result: OrderResult) -> int:
+    if result.outcome in ("filled", "partial", "dry_run"):
+        return 200
+    if result.outcome == "unknown":
+        return 502
+    statuses = {
+        "invalid_request": 400,
+        "account_mode_not_allowed": 403,
+        "unknown_symbol": 404,
+        "unsupported_filling_mode": 422,
+        "internal_error": 500,
+        "mt5_unavailable": 503,
+        "mt5_rejected": 502,
+    }
+    return statuses.get(result.code or "internal_error", 500)

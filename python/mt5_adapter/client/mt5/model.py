@@ -1,6 +1,20 @@
 from __future__ import annotations
 
-from typing import Protocol, TypedDict
+from typing import NotRequired, Protocol, TypedDict
+
+from mt5_adapter.model.enums import ErrorCode, ExecutionMode, OrderOutcome
+
+
+class OrderResult(TypedDict):
+    ok: bool
+    mode: ExecutionMode
+    outcome: OrderOutcome
+    code: NotRequired[ErrorCode]
+    error: NotRequired[str]
+    retcode: NotRequired[int]
+    comment: NotRequired[str]
+    order: NotRequired[int]
+    deal: NotRequired[int]
 
 
 class _SymbolName(Protocol):

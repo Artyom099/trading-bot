@@ -1,4 +1,5 @@
 from mt5_adapter.client.mt5.terminal import Terminal
+from mt5_adapter.model.enums import ExecutionMode
 from mt5_adapter.model.order import Order
 from mt5_adapter.model.trading import Account, Health, OrderResult
 
@@ -6,6 +7,10 @@ from mt5_adapter.model.trading import Account, Health, OrderResult
 class TradingService:
     def __init__(self, terminal: Terminal) -> None:
         self._terminal = terminal
+
+    @property
+    def mode(self) -> ExecutionMode:
+        return "live" if self._terminal.live else "dry-run"
 
     def health(self) -> Health:
         account = self._terminal.account()
@@ -21,12 +26,12 @@ class TradingService:
         )
         return OrderResult(
             ok=result["ok"], 
-            mode=result.get("mode"), 
+            mode=result["mode"],
             error=result.get("error"),
             retcode=result.get("retcode"), 
             comment=result.get("comment"),
             order=result.get("order"), 
             deal=result.get("deal"),
-            outcome=result.get("outcome"),
+            outcome=result["outcome"],
             code=result.get("code"),
         )

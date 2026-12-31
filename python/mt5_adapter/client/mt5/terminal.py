@@ -3,10 +3,10 @@ from __future__ import annotations
 import logging
 import threading
 from importlib import import_module
-from typing import Literal, NotRequired, TypedDict, cast
+from typing import Literal, TypedDict, cast
 
-from mt5_adapter.client.mt5.model import MT5API, MT5OrderRequest
-from mt5_adapter.model.enums import ErrorCode, OrderOutcome
+from mt5_adapter.client.mt5.converter import classify_open_result, order_failure
+from mt5_adapter.client.mt5.model import MT5API, MT5OrderRequest, OrderResult
 from mt5_adapter.model.order import DEFAULT_MAGIC
 
 log = logging.getLogger("mt5-adapter")
@@ -45,31 +45,6 @@ class AccountState(TypedDict):
     login: int
     server: str
     mode: AccountMode
-
-
-class _DryRunOrderResult(TypedDict):
-    ok: Literal[True]
-    mode: Literal["dry-run"]
-
-
-class _OrderError(TypedDict):
-    ok: Literal[False]
-    error: str
-    mode: NotRequired[Literal["live"]]
-    outcome: NotRequired[OrderOutcome]
-    code: NotRequired[ErrorCode]
-
-
-class _LiveOrderResult(TypedDict):
-    ok: bool
-    mode: Literal["live"]
-    retcode: int
-    comment: str
-    order: int
-    deal: int
-
-
-OrderResult = _DryRunOrderResult | _OrderError | _LiveOrderResult
 
 
 def account_mode(mt5: MT5API, trade_mode: int) -> AccountMode:
@@ -171,29 +146,43 @@ class Terminal:
             log.info(
                 "dry-run %s %s volume=%s sl=%s tp=%s comment=%s magic=%s", side, symbol, volume, sl, tp, comment, magic,
             )
-            return {"ok": True, "mode": "dry-run"}
+            return {"ok": True, "mode": "dry-run", "outcome": "dry_run"}
 
         with self._send_lock:
-            return self._send_live(mt5, side, symbol, volume, sl, tp, comment, magic)
+            try:
+                prepared = self._prepare_order(mt5, side, symbol, volume, sl, tp, comment, magic)
+            except Exception as err:
+                log.exception("order preparation failed before order_send")
+                return order_failure("internal_error", f"order preparation failed: {err}")
+            if "action" not in prepared:
+                return prepared
+            return self._execute_order(mt5, prepared, magic)
 
-    def _send_live(
+    def _prepare_order(
         self, mt5: MT5API, side: str, symbol: str, volume: float, sl: float, tp: float, comment: str, magic: int
-    ) -> _OrderError | _LiveOrderResult:
-        account = self.account()
+    ) -> MT5OrderRequest | OrderResult:
+        try:
+            account = self.account()
+        except Exception as err:
+            log.exception("cannot read MT5 account")
+            return order_failure("mt5_unavailable", f"cannot read MT5 account: {err}")
         if account is None:
-            return {"ok": False, "error": "cannot verify MT5 account, order rejected"}
+            return order_failure("mt5_unavailable", "cannot verify MT5 account, order rejected")
 
         if account["mode"] != self.allowed_account_mode:
-            return {
-                "ok": False,
-                "error": (
-                    f"account mode {account['mode']} (login {account['login']}) is not allowed: "
-                    f"MT5_ALLOWED_ACCOUNT_MODE={self.allowed_account_mode}"
-                ),
-            }
+            return order_failure(
+                "account_mode_not_allowed",
+                f"account mode {account['mode']} (login {account['login']}) is not allowed: "
+                f"MT5_ALLOWED_ACCOUNT_MODE={self.allowed_account_mode}",
+            )
 
-        if not mt5.symbol_select(symbol, True):
-            return {"ok": False, "error": f"unknown symbol {symbol}"}
+        try:
+            selected = mt5.symbol_select(symbol, True)
+        except Exception as err:
+            log.exception("cannot select MT5 symbol %s", symbol)
+            return order_failure("mt5_unavailable", f"cannot select symbol {symbol}: {err}")
+        if not selected:
+            return order_failure("unknown_symbol", f"unknown symbol {symbol}")
 
         try:
             info = mt5.symbol_info(symbol)
@@ -227,9 +216,13 @@ class Terminal:
                 ),
             }
 
-        tick = mt5.symbol_info_tick(symbol)
+        try:
+            tick = mt5.symbol_info_tick(symbol)
+        except Exception as err:
+            log.exception("cannot read MT5 tick for %s", symbol)
+            return order_failure("mt5_unavailable", f"cannot read tick for {symbol}: {err}")
         if tick is None:
-            return {"ok": False, "error": f"no tick for {symbol}"}
+            return order_failure("mt5_unavailable", f"no tick for {symbol}")
 
         order_type = mt5.ORDER_TYPE_BUY if side == "buy" else mt5.ORDER_TYPE_SELL
         price = tick.ask if side == "buy" else tick.bid
@@ -249,17 +242,18 @@ class Terminal:
             request["sl"] = sl
         if tp:
             request["tp"] = tp
+        return request
 
-        result = mt5.order_send(request)
-        if result is None:
-            return {"ok": False, "error": str(mt5.last_error())}
-
-        ok = result.retcode == mt5.TRADE_RETCODE_DONE
-        return {
-            "ok": ok,
-            "mode": "live",
-            "retcode": result.retcode,
-            "comment": result.comment,
-            "order": result.order,
-            "deal": result.deal,
-        }
+    @staticmethod
+    def _execute_order(mt5: MT5API, request: MT5OrderRequest, magic: int) -> OrderResult:
+        try:
+            raw = mt5.order_send(request)
+            result = classify_open_result(raw, ioc=request["type_filling"] == mt5.ORDER_FILLING_IOC)
+            if raw is None:
+                result["error"] = f"order_send returned None: {mt5.last_error()}"
+        except Exception as err:
+            log.exception("order_send execution result is unknown")
+            result = order_failure("execution_unknown", f"order_send result is unknown: {err}")
+        if result["outcome"] == "unknown":
+            log.warning("order execution unknown symbol=%s magic=%s reason=%s", request["symbol"], magic, result.get("error"))
+        return result

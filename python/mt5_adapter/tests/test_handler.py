@@ -13,8 +13,8 @@ from typing import Any, ClassVar, cast
 from unittest import mock
 
 from mt5_adapter.api.v1.handler import new_handler
-from mt5_adapter.client.mt5.model import MT5OrderRequest
-from mt5_adapter.client.mt5.terminal import AccountState, OrderResult, Terminal
+from mt5_adapter.client.mt5.model import MT5OrderRequest, OrderResult
+from mt5_adapter.client.mt5.terminal import AccountState, Terminal
 from mt5_adapter.service.trading import TradingService
 from mt5_adapter.tests.test_terminal import fake_mt5
 
@@ -29,6 +29,7 @@ class StubTerminal:
         self.result: OrderResult = result or {
             "ok": True,
             "mode": "live",
+            "outcome": "filled",
             "retcode": 10009,
             "comment": "done",
             "order": 1,
@@ -80,6 +81,109 @@ class HandlerTest(unittest.TestCase):
         base = self._serve(StubTerminal())
         status, body = self._request(base + "/v1/orders", self.ORDER)
         self.assertEqual((status, body["ok"]), (200, True))
+
+    def test_order_outcomes_and_http_status_for_old_and_new_requests(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        terminal.live = True
+        base = self._serve(terminal)
+        cases = [(10009, 2, 200, "filled"), (10010, 2, 200, "partial"), (10010, 1, 502, "unknown"),
+                 (10008, 2, 502, "unknown"), (10011, 2, 502, "unknown"), (10012, 2, 502, "unknown"),
+                 (10025, 2, 502, "unknown"), (10036, 2, 502, "unknown"), (99999, 2, 502, "unknown")]
+        codes = [10004, 10006, 10007, *range(10013, 10023), 10024, 10026, 10027,
+                 10029, 10030, *range(10032, 10036), *range(10040, 10047)]
+        cases.extend((code, 2, 502, "rejected") for code in codes)
+        for code, filling, expected_status, outcome in cases:
+            for fields in ({}, {"magic": 5001}):
+                raw = SimpleNamespace(retcode=code, comment="broker reply", order=0, deal=0)
+                with (self.subTest(code=code, filling=filling, fields=fields),
+                      mock.patch.object(mt5, "symbol_info", return_value=SimpleNamespace(trade_exemode=2, filling_mode=filling)),
+                      mock.patch.object(mt5, "order_send", return_value=raw) as send):
+                    status, body = self._request(base + "/v1/orders", {**self.ORDER, **fields})
+                    self.assertEqual((status, body["outcome"], body["ok"], body["mode"]),
+                                     (expected_status, outcome, expected_status == 200, "live"))
+                    self.assertEqual(body["retcode"], code)
+                    self.assertEqual(body["comment"], "broker reply")
+                    if outcome in ("unknown", "rejected"):
+                        self.assertEqual(body["code"], "execution_unknown" if outcome == "unknown" else "mt5_rejected")
+                        self.assertTrue(body["error"])
+                    send.assert_called_once()
+
+    def test_unknown_execution_never_retries(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        terminal.live = True
+        base = self._serve(terminal)
+        for raw in (None, RuntimeError("connection lost after send"), SimpleNamespace(retcode=10016, deal=42)):
+            with (self.subTest(raw=raw), mock.patch.object(mt5, "order_send") as send,
+                  self.assertLogs("mt5-adapter", level="WARNING") as logs):
+                if isinstance(raw, Exception):
+                    send.side_effect = raw
+                else:
+                    send.return_value = raw
+                status, body = self._request(base + "/v1/orders", self.ORDER)
+                self.assertEqual((status, body["ok"], body["outcome"], body["code"]),
+                                 (502, False, "unknown", "execution_unknown"))
+                self.assertTrue(body["error"])
+                self.assertIn("magic=20261005", "\n".join(logs.output))
+                send.assert_called_once()
+
+    def test_local_rejections_happen_before_send(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        terminal.live = True
+        base = self._serve(terminal)
+        for method, value, status, code in (
+            ("account_info", None, 503, "mt5_unavailable"),
+            ("account_info", SimpleNamespace(login=1, server="Broker-Demo", trade_mode=2), 403, "account_mode_not_allowed"),
+            ("symbol_select", False, 404, "unknown_symbol"),
+            ("symbol_info_tick", None, 503, "mt5_unavailable"),
+        ):
+            with (self.subTest(method=method), mock.patch.object(mt5, method, return_value=value),
+                  mock.patch.object(mt5, "order_send") as send):
+                got_status, body = self._request(base + "/v1/orders", self.ORDER)
+                self.assertEqual((got_status, body["code"], body["ok"], body["outcome"]), (status, code, False, "rejected"))
+                self.assertNotIn("retcode", body)
+                send.assert_not_called()
+        with (mock.patch("mt5_adapter.client.mt5.terminal.order_comment", side_effect=RuntimeError("preparation failed")),
+              mock.patch.object(mt5, "order_send") as send):
+            status, body = self._request(base + "/v1/orders", self.ORDER)
+            self.assertEqual((status, body["code"], body["outcome"]), (500, "internal_error", "rejected"))
+            send.assert_not_called()
+
+    def test_unexpected_error_during_classification_is_unknown(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        terminal.live = True
+        base = self._serve(terminal)
+        with (mock.patch("mt5_adapter.client.mt5.terminal.classify_open_result", side_effect=RuntimeError("classification failed")),
+              mock.patch.object(mt5, "order_send", wraps=mt5.order_send) as send):
+            status, body = self._request(base + "/v1/orders", self.ORDER)
+            self.assertEqual((status, body["outcome"], body["code"]), (502, "unknown", "execution_unknown"))
+            send.assert_called_once()
+
+    def test_unexpected_dry_run_error_is_local_failure(self) -> None:
+        terminal = StubTerminal(error=RuntimeError("dry-run failure"))
+        terminal.live = False
+        base = self._serve(terminal)
+        status, body = self._request(base + "/v1/orders", self.ORDER)
+        self.assertEqual((status, body["outcome"], body["code"], body["mode"]), (500, "rejected", "internal_error", "dry-run"))
+
+    def test_bad_content_length_returns_structured_rejection(self) -> None:
+        base = self._serve(StubTerminal())
+        for length in ("wrong", "-1"):
+            request = urllib.request.Request(base + "/v1/orders", data=b"", headers={"Content-Length": length})
+            with self.subTest(length=length), self.assertRaises(urllib.error.HTTPError) as response:
+                urllib.request.urlopen(request, timeout=5)
+            with response.exception as error:
+                self.assertEqual(error.code, 400)
+                body = json.loads(error.read())
+                self.assertEqual((body["outcome"], body["ok"], body["mode"], body["code"]),
+                                 ("rejected", False, "live", "invalid_request"))
 
     def test_order_magic_reaches_mt5_and_omission_keeps_legacy_default(self) -> None:
         mt5 = fake_mt5()
@@ -190,10 +294,10 @@ class HandlerTest(unittest.TestCase):
             self.assertEqual(mt5.sent, [])
 
     def test_order_rejected_by_terminal(self) -> None:
-        base = self._serve(StubTerminal(result={"ok": False, "error": "unknown symbol GOLD"}))
+        base = self._serve(StubTerminal(result={"ok": False, "mode": "live", "outcome": "rejected", "code": "mt5_rejected", "error": "rejected", "retcode": 10016, "comment": "rejected"}))
         status, body = self._request(base + "/v1/orders", self.ORDER)
         self.assertEqual(status, 502)
-        self.assertEqual(body["error"], "unknown symbol GOLD")
+        self.assertEqual(body["error"], "rejected")
 
     def test_order_exception_becomes_502(self) -> None:
         base = self._serve(StubTerminal(error=AttributeError("no attribute SYMBOL_FILLING_IOC")))

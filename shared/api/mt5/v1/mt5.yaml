@@ -1127,7 +1127,6 @@ components:
             - mt5_rejected
         required:
         - retcode
-        - comment
     MT5RejectedError:
       allOf:
       - $ref: '#/components/schemas/ErrorResponse'

@@ -61,6 +61,7 @@ func (c *client) readDeals(ctx context.Context, query url.Values, byPosition boo
 			err = closeErr
 		}
 	}()
+
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
 		return result, fmt.Errorf("read deals response: %w", err)

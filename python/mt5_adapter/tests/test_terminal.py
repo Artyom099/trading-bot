@@ -8,9 +8,8 @@ from types import SimpleNamespace
 from typing import Protocol, cast
 from unittest import mock
 
-from mt5_adapter.client.mt5.model import MT5API, MT5OrderRequest
+from mt5_adapter.client.mt5.model import MT5API, MT5OrderRequest, OrderResult
 from mt5_adapter.client.mt5.terminal import (
-    OrderResult,
     Terminal,
     order_comment,
     pick_filling_mode,
@@ -173,7 +172,7 @@ class SendOrderErrorsTest(unittest.TestCase):
         result = self._send(fake_mt5())
         self.assertEqual(
             result,
-            {"ok": True, "mode": "live", "retcode": 10009, "comment": "done", "order": 1, "deal": 2},
+            {"ok": True, "mode": "live", "outcome": "filled", "retcode": 10009, "comment": "done", "order": 1, "deal": 2},
         )
 
 
@@ -268,7 +267,7 @@ class ConnectTest(unittest.TestCase):
             terminal.connect()
         symbols_get.assert_not_called()
         self.assertFalse(terminal.live)
-        self.assertEqual(terminal.send_order("buy", "XAUUSD", 0.01, 0, 0), {"ok": True, "mode": "dry-run"})
+        self.assertEqual(terminal.send_order("buy", "XAUUSD", 0.01, 0, 0), {"ok": True, "mode": "dry-run", "outcome": "dry_run"})
 
     def test_successful_connect_reports_account(self) -> None:
         terminal = Terminal()
@@ -348,7 +347,7 @@ class AccountGuardTest(unittest.TestCase):
 
     def test_dry_run_ignores_account(self) -> None:
         result = Terminal("demo").send_order("buy", "XAUUSD", 0.01, 0, 0)
-        self.assertEqual(result, {"ok": True, "mode": "dry-run"})
+        self.assertEqual(result, {"ok": True, "mode": "dry-run", "outcome": "dry_run"})
 
     def test_invalid_allowed_mode(self) -> None:
         with self.assertRaises(ValueError):

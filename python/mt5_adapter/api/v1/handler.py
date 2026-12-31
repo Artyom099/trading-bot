@@ -7,7 +7,12 @@ from http.server import BaseHTTPRequestHandler
 from typing import Any
 
 from mt5_adapter.api.converter.order import parse_order
-from mt5_adapter.api.converter.trading import to_health_response, to_order_response
+from mt5_adapter.api.converter.trading import (
+    order_http_status,
+    to_health_response,
+    to_order_response,
+)
+from mt5_adapter.model.trading import OrderResult
 from mt5_adapter.service.trading import TradingService
 
 log = logging.getLogger("mt5-adapter")
@@ -37,29 +42,38 @@ def new_handler(service: TradingService) -> type[BaseHTTPRequestHandler]:
                 self._json(404, {"error": "not found"})
                 return
 
-            length = int(self.headers.get("Content-Length", "0"))
             try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 0:
+                    raise ValueError("Content-Length must be non-negative")
                 body = json.loads(self.rfile.read(length))
                 order = parse_order(body)
             except (KeyError, TypeError, ValueError, json.JSONDecodeError) as err:
-                self._json(400, {"code": "invalid_request", "error": f"invalid body: {err}"})
+                self._json(400, to_order_response(OrderResult(
+                    ok=False,
+                    mode=service.mode,
+                    outcome="rejected",
+                    code="invalid_request",
+                    error=f"invalid body: {err}",
+                )))
                 return
 
             try:
                 result = service.open_order(order)
             except Exception as err:
-                # Trader получает причину ошибки в HTTP-ответе.
-                log.exception("send_order failed")
-                self._json(502, {"ok": False, "error": f"internal error: {err}"})
+                # HTTP-слой не может доказать, что исключение случилось до изменяющего вызова.
+                log.exception("open_order execution result is unavailable")
+                live = service.mode == "live"
+                self._json(502 if live else 500, to_order_response(OrderResult(
+                    ok=False,
+                    mode=service.mode,
+                    outcome="unknown" if live else "rejected",
+                    code="execution_unknown" if live else "internal_error",
+                    error=f"execution result unavailable: {err}",
+                )))
                 return
 
-            if result.code == "unsupported_filling_mode":
-                status = 422
-            elif result.code == "mt5_unavailable":
-                status = 503
-            else:
-                status = 200 if result.ok else 502
-            self._json(status, to_order_response(result))
+            self._json(order_http_status(result), to_order_response(result))
 
         def _json(self, status: int, payload: Mapping[str, object]) -> None:
             body = json.dumps(dict[str, object](payload)).encode()

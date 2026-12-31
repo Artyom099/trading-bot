@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from mt5_adapter.model.enums import ErrorCode, OrderOutcome
+from mt5_adapter.model.enums import ErrorCode, ExecutionMode, OrderOutcome
 
 
 @dataclass(frozen=True)
@@ -20,11 +20,11 @@ class Health:
 @dataclass(frozen=True)
 class OrderResult:
     ok: bool
-    mode: str | None = None
+    mode: ExecutionMode
+    outcome: OrderOutcome
     error: str | None = None
     retcode: int | None = None
     comment: str | None = None
     order: int | None = None
     deal: int | None = None
-    outcome: OrderOutcome | None = None
     code: ErrorCode | None = None
