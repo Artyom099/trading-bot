@@ -9,49 +9,37 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/Artyom099/trading-bot/platform/pkg/logger"
-	telegram_v1 "github.com/Artyom099/trading-bot/shared/pkg/telegram/v1"
-	telegramConverter "github.com/Artyom099/trading-bot/trader/internal/converter/telegram"
 	"github.com/Artyom099/trading-bot/trader/internal/model"
 )
 
-func (s *service) HandleMessage(ctx context.Context, chatID int64, text string, sentAt time.Time) error {
-	if chatID != s.chatID {
-		return nil
-	}
-
-	if age := time.Since(sentAt); s.maxSignalAge > 0 && age > s.maxSignalAge {
-		logger.Warn(ctx, "skip stale telegram message",
-			zap.String("text", text),
+func (s *service) HandleSignal(ctx context.Context, received model.ReceivedSignal) error {
+	if age := time.Since(received.SentAt); s.maxSignalAge > 0 && age > s.maxSignalAge {
+		logger.Warn(ctx, "skip stale trading signal",
+			zap.String("symbol", received.Signal.Symbol),
 			zap.Duration("age", age.Round(time.Second)),
 			zap.Duration("max_age", s.maxSignalAge),
 		)
 		return nil
 	}
 
-	in, err := telegram_v1.Decode(text)
-	if err != nil {
-		logger.Warn(ctx, "skip telegram message", zap.String("text", text), zap.Error(err))
-		return nil
-	}
-
-	signal := telegramConverter.ToModel(in)
+	signal := received.Signal
 
 	trades := s.buildTrades(signal)
 	if len(trades) == 0 {
-		logger.Warn(ctx, noTradesMessage(signal), zap.String("text", text))
+		logger.Warn(ctx, noTradesMessage(signal), zap.String("symbol", signal.Symbol))
 		return nil
 	}
 
-	allowed, stoppedNow, err := s.killSwitch.AllowSignal()
+	allowed, stoppedNow, err := s.killSwitch.AllowSignal(ctx)
 	if err != nil {
 		logger.Error(ctx, "failed to persist kill switch state", zap.Error(err))
 	}
 	if stoppedNow {
-		s.onAutoStop(ctx, "Этот сигнал пропущен.")
+		s.onAutoStop(ctx, true, nil)
 	}
 	if !allowed {
 		_, reason := s.killSwitch.Stopped()
-		logger.Warn(ctx, "trading is stopped, signal skipped", zap.String("reason", reason), zap.String("text", text))
+		logger.Warn(ctx, "trading is stopped, signal skipped", zap.String("reason", reason))
 		return nil
 	}
 
@@ -81,12 +69,12 @@ func (s *service) HandleMessage(ctx context.Context, chatID int64, text string, 
 			errs = append(errs, fmt.Errorf("%s: %w", trade.Comment, openErr))
 		}
 
-		stoppedNow, saveErr := s.killSwitch.RecordTradeResult(openErr)
+		stoppedNow, saveErr := s.killSwitch.RecordTradeResult(ctx, openErr)
 		if saveErr != nil {
 			logger.Error(ctx, "failed to persist kill switch state", zap.Error(saveErr))
 		}
 		if stoppedNow {
-			s.onAutoStop(ctx, lastErrorNote(openErr))
+			s.onAutoStop(ctx, false, openErr)
 		}
 	}
 
@@ -144,38 +132,19 @@ func tradeFor(signal model.Signal, name string, tp, volume float64) model.Signal
 	return signal
 }
 
-const maxErrorNoteLen = 300
-
-// onAutoStop пишет в лог и в Telegram, что торговлю остановил автостоп, и почему.
-// Сбой отправки в Telegram только логируется: остановка уже произошла.
-func (s *service) onAutoStop(ctx context.Context, note string) {
+func (s *service) onAutoStop(ctx context.Context, signalSkipped bool, openErr error) {
 	_, reason := s.killSwitch.Stopped()
-	logger.Error(ctx, "⛔ kill switch triggered: trading stopped, send /start to resume", zap.String("reason", reason))
+	logger.Error(ctx, "kill switch triggered: trading stopped", zap.String("reason", reason))
 
 	if s.notifier == nil {
 		return
 	}
 
-	text := fmt.Sprintf("⛔ Автостоп: %s.\nНовые сделки не открываются, открытые позиции не тронуты.", reason)
-	if note != "" {
-		text += "\n" + note
+	notification := model.AutoStopNotification{Reason: reason, SignalSkipped: signalSkipped}
+	if openErr != nil {
+		notification.LastError = openErr.Error()
 	}
-	text += "\nВключить: /start"
-
-	if err := s.notifier.Notify(ctx, text); err != nil {
+	if err := s.notifier.NotifyAutoStop(ctx, notification); err != nil {
 		logger.Error(ctx, "failed to send kill switch notification", zap.Error(err))
 	}
-}
-
-func lastErrorNote(err error) string {
-	if err == nil {
-		return ""
-	}
-
-	msg := err.Error()
-	if runes := []rune(msg); len(runes) > maxErrorNoteLen {
-		msg = string(runes[:maxErrorNoteLen]) + "…"
-	}
-
-	return "Последняя ошибка: " + msg
 }

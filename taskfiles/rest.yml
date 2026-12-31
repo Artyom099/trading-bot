@@ -1,0 +1,30 @@
+version: "3"
+
+tasks:
+  ogen:install:
+    desc: "Устанавливает ogen в bin"
+    cmds:
+      - mkdir -p "{{.BIN_DIR}}"
+      - GOBIN="{{.BIN_DIR}}" go install github.com/ogen-go/ogen/cmd/ogen@{{.OGEN_VERSION}}
+    status:
+      - test -x "{{.OGEN}}"
+      - '"{{.OGEN}}" -version | grep -q "ogen version {{.OGEN_VERSION}} "'
+
+  ogen:gen:
+    desc: "Генерирует Go-модели, HTTP-клиент и серверные интерфейсы MT5 API"
+    dir: "{{.ROOT_DIR}}"
+    deps: [ogen:install]
+    cmds:
+      - >-
+        "{{.OGEN}}"
+        --target shared/pkg/openapi/mt5/v1
+        --package mt5_v1
+        --clean
+        shared/api/mt5/v1/mt5.yaml
+      - go -C shared get github.com/ogen-go/ogen@{{.OGEN_VERSION}}
+      - go -C shared mod tidy
+
+  gen:
+    desc: "Генерирует OpenAPI-код"
+    cmds:
+      - task: ogen:gen

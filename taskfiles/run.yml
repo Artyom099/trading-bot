@@ -12,4 +12,4 @@ tasks:
     desc: Запуск Python MT5 адаптера
     cmds:
       - echo "[task] Запуск MT5 адаптера"
-      - python3 python/mt5_adapter/app.py
+      - python3 python/mt5_adapter/main.py

@@ -1,0 +1,169 @@
+{
+  "health": {
+    "status": "ok",
+    "live": true,
+    "storage_id": "00000000-0000-4000-8000-000000000001",
+    "account": {
+      "server": "Broker-Demo",
+      "login": 123,
+      "mode": "demo",
+      "margin_mode": "hedging"
+    },
+    "allowed_account_mode": "demo"
+  },
+  "open_order": {
+    "ok": true,
+    "mode": "live",
+    "outcome": "filled",
+    "retcode": 10009,
+    "comment": "Done",
+    "order": 7001,
+    "deal": 8001
+  },
+  "positions": {
+    "account": {
+      "server": "Broker-Demo",
+      "login": 123
+    },
+    "positions": [
+      {
+        "ticket": 7002,
+        "position_id": 7002,
+        "magic": 5002,
+        "symbol": "GOLD",
+        "side": "buy",
+        "price_open": 2000.0,
+        "sl": 1980.0,
+        "tp": 2020.0,
+        "time_msc": 1798624800000
+      }
+    ]
+  },
+  "period_deals": {
+    "account": {
+      "server": "Broker-Demo",
+      "login": 123
+    },
+    "deals": [
+      {
+        "ticket": 8001,
+        "order": 7001,
+        "position_id": 7001,
+        "magic": 5001,
+        "symbol": "GOLD",
+        "type": "buy",
+        "entry": "in",
+        "reason": "expert",
+        "volume": 0.03,
+        "time_msc": 1798624799000
+      }
+    ]
+  },
+  "position_deals": {
+    "account": {
+      "server": "Broker-Demo",
+      "login": 123
+    },
+    "deals": [
+      {
+        "ticket": 8001,
+        "order": 7001,
+        "position_id": 7001,
+        "magic": 5001,
+        "symbol": "GOLD",
+        "type": "buy",
+        "entry": "in",
+        "reason": "expert",
+        "volume": 0.03,
+        "time_msc": 1798624799000
+      },
+      {
+        "ticket": 8002,
+        "order": 7101,
+        "position_id": 7001,
+        "magic": 5001,
+        "symbol": "GOLD",
+        "type": "sell",
+        "entry": "out",
+        "reason": "tp",
+        "volume": 0.03,
+        "time_msc": 1798625100000
+      }
+    ],
+    "opening_complete": true
+  },
+  "change_sl": {
+    "operation_id": "00000000-0000-4000-8000-000000000002",
+    "storage_id": "00000000-0000-4000-8000-000000000001",
+    "account": {
+      "server": "Broker-Demo",
+      "login": 123
+    },
+    "expected_position_id": 7002,
+    "sl": 2000.0,
+    "expected_sl": 1980.0
+  },
+  "change_sl_error": {
+    "code": "mt5_rejected",
+    "error": "MT5 rejected SL modification",
+    "retcode": 10016,
+    "comment": "Invalid stops"
+  },
+  "operation_pending": {
+    "storage_id": "00000000-0000-4000-8000-000000000001",
+    "operation_id": "00000000-0000-4000-8000-000000000002",
+    "account": {
+      "server": "Broker-Demo",
+      "login": 123
+    },
+    "ticket": 7002,
+    "expected_position_id": 7002,
+    "status": "pending"
+  },
+  "operation_succeeded": {
+    "storage_id": "00000000-0000-4000-8000-000000000001",
+    "operation_id": "00000000-0000-4000-8000-000000000002",
+    "account": {
+      "server": "Broker-Demo",
+      "login": 123
+    },
+    "ticket": 7002,
+    "expected_position_id": 7002,
+    "status": "succeeded",
+    "retcode": 10009,
+    "comment": "Done"
+  },
+  "operation_failed": {
+    "storage_id": "00000000-0000-4000-8000-000000000001",
+    "operation_id": "00000000-0000-4000-8000-000000000002",
+    "account": {
+      "server": "Broker-Demo",
+      "login": 123
+    },
+    "ticket": 7002,
+    "expected_position_id": 7002,
+    "status": "failed",
+    "code": "mt5_rejected",
+    "error": "MT5 rejected SL modification",
+    "retcode": 10016,
+    "comment": "Invalid stops"
+  },
+  "operation_unknown": {
+    "storage_id": "00000000-0000-4000-8000-000000000001",
+    "operation_id": "00000000-0000-4000-8000-000000000002",
+    "account": {
+      "server": "Broker-Demo",
+      "login": 123
+    },
+    "ticket": 7002,
+    "expected_position_id": 7002,
+    "status": "unknown",
+    "code": "execution_unknown",
+    "error": "MT5 did not return a definitive result"
+  },
+  "operation_not_found": {
+    "code": "operation_not_found",
+    "error": "Operation not found",
+    "storage_id": "00000000-0000-4000-8000-000000000001"
+  }
+}

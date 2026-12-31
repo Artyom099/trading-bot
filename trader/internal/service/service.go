@@ -3,13 +3,22 @@ package service
 import (
 	"context"
 	"time"
+
+	"github.com/Artyom099/trading-bot/trader/internal/model"
 )
 
 type ITraderService interface {
-	HandleMessage(ctx context.Context, chatID int64, text string, sentAt time.Time) error
+	HandleSignal(ctx context.Context, received model.ReceivedSignal) error
+	StopTrading(ctx context.Context) model.TradingStateChange
+	ResumeTrading(ctx context.Context, sentAt time.Time) model.TradingStateChange
+	TradingStatus() model.TradingStatus
+}
 
-	// HandleCommand обрабатывает команды управления (/stop, /start, /status) из рабочего чата.
-	// handled=false — это не команда (или чат чужой), текст нужно разбирать как сигнал.
-	// reply — что ответить в чат, пусто — не отвечать.
-	HandleCommand(ctx context.Context, chatID int64, text string, sentAt time.Time) (reply string, handled bool)
+type IKillSwitchService interface {
+	Stopped() (bool, string)
+	Stop(ctx context.Context, reason string) error
+	Resume(ctx context.Context) (wasStopped bool, err error)
+	AllowSignal(ctx context.Context) (allowed, stoppedNow bool, err error)
+	RecordTradeResult(ctx context.Context, tradeErr error) (stoppedNow bool, err error)
+	Status() model.TradingStatus
 }

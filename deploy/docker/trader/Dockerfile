@@ -38,7 +38,7 @@ COPY --from=builder /app/app-trader .
 
 USER appuser
 
-# Состояние стоп-крана (KILLSWITCH_STATE_FILE) лежит в /data — это том в compose.
+# Состояние стоп-крана и SQLite trader лежат в /data — это том в compose.
 VOLUME ["/data"]
 
 ENTRYPOINT ["./app-trader"]

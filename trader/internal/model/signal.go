@@ -1,5 +1,12 @@
 package model
 
+import "time"
+
+type ReceivedSignal struct {
+	Signal Signal
+	SentAt time.Time
+}
+
 type Side string
 
 const (

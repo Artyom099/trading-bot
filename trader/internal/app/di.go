@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/go-telegram/bot"
@@ -8,22 +9,27 @@ import (
 	mt5adapter "github.com/Artyom099/trading-bot/trader/internal/client/http/mt5adapter"
 	telegramClient "github.com/Artyom099/trading-bot/trader/internal/client/telegram"
 	"github.com/Artyom099/trading-bot/trader/internal/config"
-	"github.com/Artyom099/trading-bot/trader/internal/killswitch"
+	"github.com/Artyom099/trading-bot/trader/internal/model"
+	"github.com/Artyom099/trading-bot/trader/internal/repository"
+	killSwitchRepository "github.com/Artyom099/trading-bot/trader/internal/repository/killswitch"
 	"github.com/Artyom099/trading-bot/trader/internal/service"
+	killSwitchService "github.com/Artyom099/trading-bot/trader/internal/service/killswitch"
 	traderService "github.com/Artyom099/trading-bot/trader/internal/service/trader"
 )
 
 type diContainer struct {
-	traderService service.ITraderService
-	telegramBot   *bot.Bot
-	killSwitch    *killswitch.Switch
+	traderService        service.ITraderService
+	telegramBot          *bot.Bot
+	killSwitch           service.IKillSwitchService
+	killSwitchRepository repository.IKillSwitchRepository
 }
 
 func NewDiContainer() *diContainer {
 	return &diContainer{}
 }
 
-// InitTraderService создаёт сервис после инициализации стоп-крана и Telegram-бота.
+// InitTraderService создаёт сервис после инициализации стоп-крана;
+// TelegramBot() обеспечивает готовность бота для уведомлений.
 func (d *diContainer) InitTraderService() {
 	var (
 		cfg    = config.AppConfig()
@@ -32,11 +38,10 @@ func (d *diContainer) InitTraderService() {
 
 	d.traderService = traderService.NewService(
 		mt5adapter.NewClient(cfg.MT5.AdapterURL()),
-		chatID,
 		cfg.Trade.Volumes(),
 		cfg.Trade.MaxSignalAge(),
 		d.killSwitch,
-		telegramClient.NewNotifier(d.telegramBot, chatID),
+		telegramClient.NewNotifier(d.TelegramBot(), chatID),
 	)
 }
 
@@ -45,19 +50,28 @@ func (d *diContainer) TraderService() service.ITraderService {
 }
 
 // InitKillSwitch читает сохранённое состояние стоп-крана. Вызывать до InitTraderService().
-func (d *diContainer) InitKillSwitch() error {
-	ks, err := killswitch.New(killswitch.Config{
+func (d *diContainer) InitKillSwitch(ctx context.Context) error {
+	ks, err := killSwitchService.NewService(model.KillSwitchConfig{
 		MaxConsecutiveErrors: config.AppConfig().KillSwitch.MaxConsecutiveErrors(),
 		MaxSignalsPerDay:     config.AppConfig().KillSwitch.MaxSignalsPerDay(),
-		StateFile:            config.AppConfig().KillSwitch.StateFile(),
-	})
+	}, d.KillSwitchRepository())
 	if err != nil {
+		return err
+	}
+	if err := ks.Restore(ctx); err != nil {
 		return err
 	}
 
 	d.killSwitch = ks
 
 	return nil
+}
+
+func (d *diContainer) KillSwitchRepository() repository.IKillSwitchRepository {
+	if d.killSwitchRepository == nil {
+		d.killSwitchRepository = killSwitchRepository.NewRepository(config.AppConfig().KillSwitch.StateFile())
+	}
+	return d.killSwitchRepository
 }
 
 func (d *diContainer) TelegramBot() *bot.Bot {
