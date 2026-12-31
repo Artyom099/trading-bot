@@ -5,9 +5,13 @@ from mt5_adapter.model.enums import ErrorCode, ExecutionMode, MarginMode, OrderO
 
 
 @dataclass(frozen=True)
-class Account:
+class AccountIdentity:
     login: int
     server: str
+
+
+@dataclass(frozen=True)
+class Account(AccountIdentity):
     mode: str
     margin_mode: MarginMode
 

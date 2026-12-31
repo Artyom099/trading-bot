@@ -2,7 +2,58 @@ from __future__ import annotations
 
 from typing import NotRequired, Protocol, TypedDict
 
-from mt5_adapter.model.enums import ErrorCode, ExecutionMode, OrderOutcome
+from mt5_adapter.model.enums import ErrorCode, ExecutionMode, OrderOutcome, Side
+
+
+class AccountIdentityState(TypedDict):
+    login: int
+    server: str
+
+
+class PositionState(TypedDict):
+    ticket: int
+    position_id: int
+    magic: int
+    symbol: str
+    side: Side
+    price_open: float
+    sl: float
+    tp: float
+    time_msc: int
+
+
+class PositionsState(TypedDict):
+    account: AccountIdentityState
+    positions: list[PositionState]
+
+
+class _PositionInfo(Protocol):
+    @property
+    def ticket(self) -> int: ...
+
+    @property
+    def identifier(self) -> int: ...
+
+    @property
+    def magic(self) -> int: ...
+
+    @property
+    def symbol(self) -> str: ...
+
+    @property
+    def type(self) -> int: ...
+
+    @property
+    def price_open(self) -> float: ...
+
+    @property
+    def sl(self) -> float: ...
+
+    @property
+    def tp(self) -> float: ...
+
+    @property
+    def time_msc(self) -> int: ...
 
 
 class OrderResult(TypedDict):
@@ -103,6 +154,8 @@ class MT5API(Protocol):
     def shutdown(self) -> None: ...
 
     def account_info(self) -> _AccountInfo | None: ...
+
+    def positions_get(self) -> tuple[_PositionInfo, ...] | None: ...
 
     def symbols_get(self) -> tuple[_SymbolName, ...] | None: ...
 

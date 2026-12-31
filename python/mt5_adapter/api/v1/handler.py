@@ -7,11 +7,13 @@ from http.server import BaseHTTPRequestHandler
 from typing import Any
 
 from mt5_adapter.api.converter.order import parse_order
+from mt5_adapter.api.converter.position import to_positions_response
 from mt5_adapter.api.converter.trading import (
     order_http_status,
     to_health_response,
     to_order_response,
 )
+from mt5_adapter.model.errors import AccountModeNotAllowedError, MT5UnavailableError
 from mt5_adapter.model.trading import OrderResult
 from mt5_adapter.service.trading import TradingService
 
@@ -24,6 +26,20 @@ def new_handler(service: TradingService) -> type[BaseHTTPRequestHandler]:
             log.info("%s - %s", self.address_string(), format % args)
 
         def do_GET(self) -> None:
+            if self.path == "/v1/positions":
+                try:
+                    payload = to_positions_response(service.positions())
+                except AccountModeNotAllowedError as err:
+                    self._json(403, {"code": "account_mode_not_allowed", "error": str(err)})
+                except MT5UnavailableError as err:
+                    self._json(503, {"code": "mt5_unavailable", "error": str(err)})
+                except Exception as err:
+                    log.exception("positions read failed")
+                    self._json(500, {"code": "internal_error", "error": f"internal error: {err}"})
+                else:
+                    self._json(200, payload)
+                return
+
             if self.path != "/health":
                 self._json(404, {"error": "not found"})
                 return

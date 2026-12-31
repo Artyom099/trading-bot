@@ -4,7 +4,8 @@ from uuid import UUID
 from mt5_adapter.client.mt5.terminal import Terminal
 from mt5_adapter.model.enums import ExecutionMode
 from mt5_adapter.model.order import Order
-from mt5_adapter.model.trading import Account, Health, OrderResult
+from mt5_adapter.model.position import Position, PositionsSnapshot
+from mt5_adapter.model.trading import Account, AccountIdentity, Health, OrderResult
 
 
 class TradingService:
@@ -28,6 +29,13 @@ class TradingService:
             account=snapshot,
             allowed_account_mode=self._terminal.allowed_account_mode,
             storage_id=storage_id,
+        )
+
+    def positions(self) -> PositionsSnapshot:
+        snapshot = self._terminal.positions()
+        return PositionsSnapshot(
+            account=AccountIdentity(**snapshot["account"]),
+            positions=[Position(**position) for position in snapshot["positions"]],
         )
 
     def open_order(self, order: Order) -> OrderResult:

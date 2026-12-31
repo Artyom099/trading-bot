@@ -31,6 +31,7 @@ def fake_mt5(
     initialize_ok: bool = True,
     execution_mode: int = 2,
     margin_mode: int = 2,
+    positions: tuple[SimpleNamespace, ...] | None = (),
 ) -> FakeMT5:
     # Как и в настоящем пакете MetaTrader5, здесь нет SYMBOL_FILLING_FOK/IOC: они только в MQL5.
     sent: list[MT5OrderRequest] = []
@@ -56,6 +57,7 @@ def fake_mt5(
         account_info=lambda: (
             SimpleNamespace(login=12345, server="Broker-Demo", trade_mode=trade_mode, margin_mode=margin_mode) if account_exists else None
         ),
+        positions_get=lambda: positions,
         symbols_get=lambda: (),
         symbol_select=lambda symbol, enable: symbol_selectable,
         symbol_info=lambda symbol: (

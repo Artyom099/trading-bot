@@ -6,8 +6,16 @@ from importlib import import_module
 from typing import Literal, NotRequired, TypedDict, cast
 
 from mt5_adapter.client.mt5.converter import classify_open_result, order_failure
-from mt5_adapter.client.mt5.model import MT5API, MT5OrderRequest, OrderResult
+from mt5_adapter.client.mt5.model import (
+    MT5API,
+    AccountIdentityState,
+    MT5OrderRequest,
+    OrderResult,
+    PositionsState,
+)
+from mt5_adapter.client.mt5.positions import to_account_identity, to_positions
 from mt5_adapter.model.enums import MarginMode
+from mt5_adapter.model.errors import AccountModeNotAllowedError, MT5UnavailableError
 from mt5_adapter.model.order import DEFAULT_MAGIC
 
 log = logging.getLogger("mt5-adapter")
@@ -149,6 +157,36 @@ class Terminal:
                 else:
                     account["margin_mode"] = margin
             return account
+
+    def positions(self) -> PositionsState:
+        with self._send_lock:
+            if not self.live or self._mt5 is None:
+                raise MT5UnavailableError("positions are unavailable in dry-run")
+            try:
+                before = self._read_trading_account(self._mt5)
+                positions = to_positions(self._mt5.positions_get())
+                after = self._read_trading_account(self._mt5)
+                if before != after:
+                    raise ValueError("MT5 account changed while reading positions")
+                return {"account": before, "positions": positions}
+            except AccountModeNotAllowedError:
+                raise
+            except Exception as err:
+                log.exception("cannot read MT5 positions")
+                raise MT5UnavailableError(f"cannot read positions: {err}") from err
+
+    def _read_trading_account(self, mt5: MT5API) -> AccountIdentityState:
+        info = mt5.account_info()
+        if info is None:
+            raise ValueError("MT5 account is unavailable")
+        identity = to_account_identity(info)
+        raw_mode: object = info.trade_mode
+        if type(raw_mode) is not int or raw_mode not in (0, 1, 2):
+            raise ValueError("MT5 account trade_mode is unknown")
+        mode = account_mode(mt5, raw_mode)
+        if mode != self.allowed_account_mode:
+            raise AccountModeNotAllowedError(f"account mode {mode} is not allowed: {self.allowed_account_mode}")
+        return identity
 
     def shutdown(self) -> None:
         if self.live and self._mt5 is not None:
