@@ -32,7 +32,7 @@ def new_handler(service: TradingService) -> type[BaseHTTPRequestHandler]:
             except Exception as err:
                 # Ошибка терминала должна возвращаться клиенту в HTTP-ответе.
                 log.exception("health check failed")
-                self._json(500, {"status": "error", "error": f"internal error: {err}"})
+                self._json(500, {"status": "error", "code": "internal_error", "error": f"internal error: {err}"})
                 return
 
             self._json(200, payload)

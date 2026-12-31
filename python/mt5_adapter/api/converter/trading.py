@@ -6,8 +6,14 @@ def to_health_response(health: Health) -> dict[str, object]:
     return {
         "status": "ok",
         "live": health.live,
-        "account": {"login": account.login, "server": account.server, "mode": account.mode} if account else None,
+        "account": {
+            "login": account.login, 
+            "server": account.server, 
+            "mode": account.mode, 
+            "margin_mode": account.margin_mode,
+        } if account else None,
         "allowed_account_mode": health.allowed_account_mode,
+        "storage_id": str(health.storage_id),
     }
 
 

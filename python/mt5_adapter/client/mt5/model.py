@@ -32,6 +32,9 @@ class _SymbolInfo(Protocol):
 
 class _AccountInfo(Protocol):
     @property
+    def margin_mode(self) -> int: ...
+
+    @property
     def login(self) -> int: ...
 
     @property

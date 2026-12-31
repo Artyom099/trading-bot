@@ -16,7 +16,7 @@ class Dependencies:
             self.operation_recovery.recover()
             self.operation_registration = OperationRegistrationService(self.operation_repository)
             self.terminal = Terminal(config.allowed_account_mode)
-            self.service = TradingService(self.terminal)
+            self.service = TradingService(self.terminal, self.operation_repository.get_storage_id)
             self.handler = new_handler(self.service)
         except BaseException:
             self.operation_repository.close()

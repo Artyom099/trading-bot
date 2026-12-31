@@ -1,4 +1,5 @@
 import unittest
+from uuid import UUID
 
 from mt5_adapter.api.converter.trading import to_health_response, to_order_response
 from mt5_adapter.model.trading import Health, OrderResult
@@ -15,8 +16,10 @@ class TradingResponseTest(unittest.TestCase):
         })
 
     def test_dry_run_response_keeps_null_account(self) -> None:
-        self.assertEqual(to_health_response(Health(False, None, "demo")), {
+        storage_id = UUID(int=1)
+        self.assertEqual(to_health_response(Health(False, None, "demo", storage_id)), {
             "status": "ok", "live": False, "account": None, "allowed_account_mode": "demo",
+            "storage_id": str(storage_id),
         })
         self.assertEqual(to_order_response(OrderResult(ok=True, mode="dry-run", outcome="dry_run")), {
             "ok": True, "mode": "dry-run", "outcome": "dry_run",

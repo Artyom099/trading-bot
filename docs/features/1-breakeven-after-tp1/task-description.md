@@ -167,6 +167,7 @@
 ```
 
 - `account.margin_mode` принимает строку `hedging`, `netting` или `exchange`. Числовой код MT5 в HTTP-контракте не используется.
+- При неизвестном или недоступном `margin_mode` адаптер возвращает `account=null` с предупреждением в логе, сохраняя `storage_id`, `live` и `allowed_account_mode`. Проверка открытия ордеров по `MT5_ALLOWED_ACCOUNT_MODE` от этого поля не зависит.
 - `account.mode` — строка `demo`, `real` или `contest`; `allowed_account_mode` — `demo` либо `real`. Существующее представление конкурсного счёта сохраняется, но `contest` не проходит проверку готовности безубытка.
 - Для начала опроса `trader` требует HTTP `200`, `status=ok`, `live=true`, корректный UUID `storage_id` и корректный `account`: непустой `server`, положительный целочисленный `login`, `mode`, совпадающий с `allowed_account_mode` (`demo` или `real`), и `margin_mode=hedging`.
 - `account=null`, отсутствующие обязательные поля, неизвестное значение режима, несовпадение разрешённого типа счёта, HTTP-ошибка или некорректный JSON не подтверждают готовность. Для `live=false` действует тот же запрет опроса позиций и переноса SL.

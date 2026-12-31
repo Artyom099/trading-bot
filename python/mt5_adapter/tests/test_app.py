@@ -9,6 +9,7 @@ from unittest import mock
 from mt5_adapter.app import application
 from mt5_adapter.app.di import Dependencies
 from mt5_adapter.config.env import Config
+from mt5_adapter.repository.operations import StorageError
 
 
 class ApplicationTest(unittest.TestCase):
@@ -25,6 +26,17 @@ class ApplicationTest(unittest.TestCase):
             terminal.return_value.connect.assert_not_called()
             self.assertIsNotNone(dependencies.handler)
             self.assertEqual(dependencies.operation_repository.get_storage_id().version, 4)
+
+    def test_health_uses_real_storage_and_cannot_hide_its_read_failure(self) -> None:
+        with mock.patch("mt5_adapter.app.di.Terminal") as terminal:
+            terminal.return_value.account.return_value = None
+            terminal.return_value.live = False
+            dependencies = Dependencies(self.config())
+            self.addCleanup(dependencies.close)
+            self.assertEqual(dependencies.service.health().storage_id, dependencies.operation_repository.get_storage_id())
+            dependencies.operation_repository.close()
+            with self.assertRaises(StorageError):
+                dependencies.service.health()
 
     def test_server_interrupt_closes_server_and_terminal(self) -> None:
         with (

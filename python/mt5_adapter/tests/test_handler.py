@@ -6,15 +6,18 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
 from typing import Any, ClassVar, cast
 from unittest import mock
+from uuid import UUID
 
 from mt5_adapter.api.v1.handler import new_handler
 from mt5_adapter.client.mt5.model import MT5OrderRequest, OrderResult
 from mt5_adapter.client.mt5.terminal import AccountState, Terminal
+from mt5_adapter.repository.operations import StorageError
 from mt5_adapter.service.trading import TradingService
 from mt5_adapter.tests.test_terminal import fake_mt5
 
@@ -37,10 +40,13 @@ class StubTerminal:
         }
         self.error = error
 
-    def account(self) -> AccountState:
+    def account(self, *, include_margin: bool = False) -> AccountState:
         if self.error:
             raise self.error
-        return {"login": 1, "server": "Broker-Demo", "mode": "demo"}
+        account: AccountState = {"login": 1, "server": "Broker-Demo", "mode": "demo"}
+        if include_margin:
+            account["margin_mode"] = "hedging"
+        return account
 
     def send_order(self, *_args: Any, **_kwargs: Any) -> OrderResult:
         if self.error:
@@ -53,8 +59,9 @@ class HandlerTest(unittest.TestCase):
         # Ожидаемые исключения пишутся в лог адаптера, в выводе тестов они не нужны.
         logging.getLogger("mt5-adapter").setLevel(logging.CRITICAL)
 
-    def _serve(self, terminal: StubTerminal | Terminal) -> str:
-        server = ThreadingHTTPServer(("127.0.0.1", 0), new_handler(TradingService(cast(Terminal, terminal))))
+    def _serve(self, terminal: StubTerminal | Terminal, read_storage_id: Callable[[], UUID] | None = None) -> str:
+        provider = read_storage_id if read_storage_id is not None else lambda: UUID(int=1)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), new_handler(TradingService(cast(Terminal, terminal), provider)))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
@@ -312,6 +319,69 @@ class HandlerTest(unittest.TestCase):
         self.assertEqual(status, 500)
         self.assertIn("terminal gone", body["error"])
 
+    def test_health_maps_margin_modes_and_preserves_account_fields(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        terminal.live = True
+        base = self._serve(terminal)
+        for raw_mode, expected in ((0, "netting"), (1, "exchange"), (2, "hedging")):
+            for trade_mode, account_mode in ((0, "demo"), (1, "contest"), (2, "real")):
+                info = SimpleNamespace(login=9223372036854775807, server="Broker-Demo", trade_mode=trade_mode, margin_mode=raw_mode)
+                with (self.subTest(margin=raw_mode, trade_mode=trade_mode),
+                      mock.patch.object(mt5, "account_info", return_value=info)):
+                    status, body = self._request(base + "/health")
+                    self.assertEqual(status, 200)
+                    self.assertEqual(body, {
+                        "status": "ok", "live": True, "storage_id": str(UUID(int=1)),
+                        "allowed_account_mode": "demo",
+                        "account": {"login": 9223372036854775807, "server": "Broker-Demo",
+                                    "mode": account_mode, "margin_mode": expected},
+                    })
+        self.assertEqual(mt5.sent, [])
+
+    def test_health_dry_run_and_unavailable_account_keep_storage_identity(self) -> None:
+        mt5 = fake_mt5(account_exists=False)
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        base = self._serve(terminal)
+        for live in (False, True):
+            terminal.live = live
+            with self.subTest(live=live):
+                status, body = self._request(base + "/health")
+                self.assertEqual((status, body["live"], body["account"], body["storage_id"]),
+                                 (200, live, None, str(UUID(int=1))))
+
+    def test_health_unknown_or_missing_margin_does_not_block_opening(self) -> None:
+        mt5 = fake_mt5()
+        terminal = Terminal()
+        terminal._mt5 = mt5
+        terminal.live = True
+        base = self._serve(terminal)
+        for fields in ({}, {"margin_mode": 99}, {"margin_mode": None}, {"margin_mode": True}, {"margin_mode": "2"}):
+            info = SimpleNamespace(login=123, server="Broker-Demo", trade_mode=0, **fields)
+            with (self.subTest(fields=fields), mock.patch.object(mt5, "account_info", return_value=info)):
+                status, body = self._request(base + "/health")
+                self.assertEqual((status, body["account"], body["storage_id"]), (200, None, str(UUID(int=1))))
+                status, body = self._request(base + "/v1/orders", self.ORDER)
+                self.assertEqual((status, body["outcome"]), (200, "filled"))
+        self.assertEqual(len(mt5.sent), 5)
+
+    def test_health_reads_storage_identity_on_each_request_and_propagates_errors(self) -> None:
+        provider = mock.Mock(side_effect=[UUID(int=1), UUID(int=2), StorageError("metadata unavailable")])
+        terminal = StubTerminal()
+        base = self._serve(terminal, provider)
+        for number in (1, 2):
+            status, body = self._request(base + "/health")
+            self.assertEqual((status, body["storage_id"]), (200, str(UUID(int=number))))
+        with mock.patch.object(terminal, "account", wraps=terminal.account) as read_account:
+            status, body = self._request(base + "/health")
+            self.assertEqual((status, body["code"]), (500, "internal_error"))
+            self.assertNotIn("storage_id", body)
+            self.assertIn("metadata unavailable", body["error"])
+            read_account.assert_not_called()
+        self.assertEqual(provider.call_count, 3)
+
     def test_health_waits_for_order_send(self) -> None:
         mt5 = fake_mt5()
         terminal = Terminal()
@@ -330,10 +400,10 @@ class HandlerTest(unittest.TestCase):
                 raise TimeoutError("test did not release order_send")
             return SimpleNamespace(retcode=10009, comment="done", order=1, deal=2)
 
-        def account() -> AccountState | None:
+        def account(*, include_margin: bool = False) -> AccountState | None:
             if order_sending.is_set():
                 health_started.set()
-            return read_account()
+            return read_account(include_margin=include_margin)
 
         with (
             mock.patch.object(mt5, "order_send", hold_order),
@@ -355,7 +425,7 @@ class HandlerTest(unittest.TestCase):
             self.assertEqual(order.result(timeout=5)[0], 200)
             status, body = health.result(timeout=5)
             self.assertEqual(status, 200)
-            self.assertEqual(body["account"], {"login": 12345, "server": "Broker-Demo", "mode": "demo"})
+            self.assertEqual(body["account"], {"login": 12345, "server": "Broker-Demo", "mode": "demo", "margin_mode": "hedging"})
             self.assertEqual(account_info.call_count, 2)
 
     def test_invalid_body(self) -> None:

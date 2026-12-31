@@ -3,10 +3,11 @@ from __future__ import annotations
 import logging
 import threading
 from importlib import import_module
-from typing import Literal, TypedDict, cast
+from typing import Literal, NotRequired, TypedDict, cast
 
 from mt5_adapter.client.mt5.converter import classify_open_result, order_failure
 from mt5_adapter.client.mt5.model import MT5API, MT5OrderRequest, OrderResult
+from mt5_adapter.model.enums import MarginMode
 from mt5_adapter.model.order import DEFAULT_MAGIC
 
 log = logging.getLogger("mt5-adapter")
@@ -39,12 +40,15 @@ def pick_filling_mode(mt5: MT5API, trade_exemode: int, symbol_filling_mode: int)
 
 ACCOUNT_MODES = ("demo", "real")
 AccountMode = Literal["demo", "real", "contest"]
+# Значения ENUM_ACCOUNT_MARGIN_MODE: RETAIL_NETTING, EXCHANGE, RETAIL_HEDGING.
+MARGIN_MODES: dict[int, MarginMode] = {0: "netting", 1: "exchange", 2: "hedging"}
 
 
 class AccountState(TypedDict):
     login: int
     server: str
     mode: AccountMode
+    margin_mode: NotRequired[MarginMode]
 
 
 def account_mode(mt5: MT5API, trade_mode: int) -> AccountMode:
@@ -118,7 +122,7 @@ class Terminal:
 
         log.info("mt5 symbol catalog count=%d", len(symbols))
 
-    def account(self) -> AccountState | None:
+    def account(self, *, include_margin: bool = False) -> AccountState | None:
         """Текущий счёт терминала. Читается каждый раз: в терминале можно переключить счёт."""
         with self._send_lock:
             if not self.live or self._mt5 is None:
@@ -128,11 +132,23 @@ class Terminal:
             if info is None:
                 return None
 
-            return {
+            account: AccountState = {
                 "login": info.login,
                 "server": info.server,
                 "mode": account_mode(self._mt5, info.trade_mode),
             }
+            if include_margin:
+                try:
+                    raw_mode: object = getattr(info, "margin_mode", None)
+                except Exception:
+                    log.exception("cannot read MT5 margin_mode")
+                    return account
+                margin = MARGIN_MODES.get(raw_mode) if type(raw_mode) is int else None
+                if margin is None:
+                    log.warning("MT5 margin_mode is unavailable or unknown: %r", raw_mode)
+                else:
+                    account["margin_mode"] = margin
+            return account
 
     def shutdown(self) -> None:
         if self.live and self._mt5 is not None:

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
+from uuid import UUID
 
-from mt5_adapter.model.enums import ErrorCode, ExecutionMode, OrderOutcome
+from mt5_adapter.model.enums import ErrorCode, ExecutionMode, MarginMode, OrderOutcome
 
 
 @dataclass(frozen=True)
@@ -8,6 +9,7 @@ class Account:
     login: int
     server: str
     mode: str
+    margin_mode: MarginMode
 
 
 @dataclass(frozen=True)
@@ -15,6 +17,7 @@ class Health:
     live: bool
     account: Account | None
     allowed_account_mode: str
+    storage_id: UUID
 
 
 @dataclass(frozen=True)
